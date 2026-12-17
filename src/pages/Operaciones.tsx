@@ -1,19 +1,21 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { getFunctionErrorMessage } from "../lib/correctionReprocess";
+import {
+  RECENT_RUNS_PER_ISSUER,
+  SCRAPER_RUN_COLUMNS,
+  STALE_AFTER_DAYS,
+  SUCCESS_STATUSES,
+  isSuccessfulStatus,
+  scraperRunStatusLabel,
+  summarizeIssuerRuns,
+  type IssuerRunSummary,
+  type ScraperRunRow,
+} from "../lib/scraperRuns";
 import { supabase } from "../lib/supabase";
 import { inputCls, selectCls } from "../lib/styles";
-import { useIssuers } from "../lib/useIssuers";
+import { useIssuers, type Issuer } from "../lib/useIssuers";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
-
-type ScraperRun = {
-  issuer_slug: string;
-  status: string;
-  items_found: number | null;
-  items_inserted: number | null;
-  created_at: string;
-  finished_at: string | null;
-};
 
 type RunState = {
   loading: boolean;
@@ -35,19 +37,53 @@ async function getToken(): Promise<string | null> {
   return data.session?.access_token ?? null;
 }
 
-const STATUS_LABELS: Record<string, string> = {
-  success: "Exitoso",
-  failed: "Con error",
-  running: "En curso",
-  pending: "Pendiente",
-};
-
 function StatusBadge({ status }: { status: string }) {
+  const tone = isSuccessfulStatus(status)
+    ? "bg-stone-100 text-stone-600 border-stone-200"
+    : status === "running"
+      ? "bg-sky-50 text-sky-700 border-sky-200"
+      : "bg-red-50 text-red-700 border-red-200";
   return (
-    <span className="rounded px-2 py-0.5 text-xs font-medium bg-stone-100 text-stone-500 border border-stone-200">
-      {STATUS_LABELS[status] ?? status}
+    <span className={`whitespace-nowrap rounded border px-2 py-0.5 text-xs font-medium ${tone}`}>
+      {scraperRunStatusLabel(status)}
     </span>
   );
+}
+
+function formatCount(value: number | null | undefined) {
+  return value ?? "—";
+}
+
+// Dos lecturas directas por emisor sobre el índice (issuer_slug, started_at):
+// las últimas corridas de scrape y la última exitosa, que puede ser mucho más vieja.
+async function loadIssuerRunSummaries(issuers: Issuer[]) {
+  const now = new Date();
+  const results = await Promise.all(
+    issuers.map(async ({ slug }) => {
+      const [recent, success] = await Promise.all([
+        supabase
+          .from("scraper_runs")
+          .select(SCRAPER_RUN_COLUMNS)
+          .eq("issuer_slug", slug)
+          .eq("run_kind", "scrape")
+          .order("started_at", { ascending: false })
+          .limit(RECENT_RUNS_PER_ISSUER),
+        supabase
+          .from("scraper_runs")
+          .select("started_at")
+          .eq("issuer_slug", slug)
+          .eq("run_kind", "scrape")
+          .in("status", [...SUCCESS_STATUSES])
+          .order("started_at", { ascending: false })
+          .limit(1),
+      ]);
+      if (recent.error) throw new Error(recent.error.message);
+      if (success.error) throw new Error(success.error.message);
+      const lastSuccessAt = (success.data?.[0] as { started_at: string } | undefined)?.started_at ?? null;
+      return [slug, summarizeIssuerRuns((recent.data ?? []) as ScraperRunRow[], lastSuccessAt, now)] as const;
+    }),
+  );
+  return Object.fromEntries(results) as Record<string, IssuerRunSummary>;
 }
 
 function IssuerSelect({ value, onChange }: { value: string; onChange: (v: string) => void }) {
@@ -66,25 +102,31 @@ function IssuerSelect({ value, onChange }: { value: string; onChange: (v: string
 
 function ScrapersContent() {
   const { issuers } = useIssuers();
-  const [lastRuns, setLastRuns] = useState<Record<string, ScraperRun>>({});
+  const [summaries, setSummaries] = useState<Record<string, IssuerRunSummary>>({});
+  const [runsLoading, setRunsLoading] = useState(true);
+  const [runsError, setRunsError] = useState<string | null>(null);
   const [runStates, setRunStates] = useState<Record<string, RunState>>({});
   const [processMode, setProcessMode] = useState<"changed_only" | "force_pipeline">("changed_only");
   const [triggeringAll, setTriggeringAll] = useState(false);
 
+  const reloadRuns = useCallback(async () => {
+    if (issuers.length === 0) return;
+    setRunsLoading(true);
+    setRunsError(null);
+    try {
+      setSummaries(await loadIssuerRunSummaries(issuers));
+    } catch (err) {
+      setRunsError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setRunsLoading(false);
+    }
+  }, [issuers]);
+
   useEffect(() => {
-    supabase
-      .from("scraper_runs")
-      .select("issuer_slug, status, items_found, items_inserted, created_at, finished_at")
-      .order("created_at", { ascending: false })
-      .then(({ data }) => {
-        if (!data) return;
-        const map: Record<string, ScraperRun> = {};
-        for (const row of data as ScraperRun[]) {
-          if (!map[row.issuer_slug]) map[row.issuer_slug] = row;
-        }
-        setLastRuns(map);
-      });
-  }, []);
+    void reloadRuns();
+  }, [reloadRuns]);
+
+  const staleCount = issuers.filter(({ slug }) => summaries[slug]?.isStale).length;
 
   async function triggerScraper(issuerSlug: string) {
     setRunStates((s) => ({ ...s, [issuerSlug]: { loading: true, result: null } }));
@@ -140,32 +182,87 @@ function ScrapersContent() {
         </div>
       </div>
 
-      <div className="overflow-hidden rounded-lg border border-stone-200 bg-white">
+      <div className="flex items-center justify-between gap-4 text-sm">
+        <p className="text-stone-500">
+          {runsLoading
+            ? "Cargando últimas corridas…"
+            : runsError
+              ? `No se pudieron cargar las corridas: ${runsError}`
+              : staleCount > 0
+                ? `${staleCount} de ${issuers.length} emisores sin una corrida exitosa en los últimos ${STALE_AFTER_DAYS} días (marcados en amarillo).`
+                : `Todos los emisores tienen una corrida exitosa en los últimos ${STALE_AFTER_DAYS} días.`}
+        </p>
+        <button
+          className="shrink-0 text-xs text-stone-500 underline hover:text-stone-800 disabled:opacity-50"
+          disabled={runsLoading}
+          onClick={() => void reloadRuns()}
+          type="button"
+        >
+          Actualizar
+        </button>
+      </div>
+
+      <div className="overflow-x-auto rounded-lg border border-stone-200 bg-white">
         <table className="w-full text-sm">
           <thead>
             <tr className="border-b border-stone-100 bg-stone-50 text-left">
-              <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wide text-stone-400">Emisor</th>
-              <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wide text-stone-400">Última ejecución</th>
-              <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wide text-stone-400">Estado</th>
-              <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wide text-stone-400">Encontrados</th>
-              <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wide text-stone-400">Guardados</th>
-              <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wide text-stone-400">Acción</th>
+              <th className="px-3 py-3 text-xs font-semibold uppercase tracking-wide text-stone-400">Emisor</th>
+              <th className="px-3 py-3 text-xs font-semibold uppercase tracking-wide text-stone-400">Última corrida</th>
+              <th className="px-3 py-3 text-xs font-semibold uppercase tracking-wide text-stone-400">Última exitosa</th>
+              <th className="px-3 py-3 text-right text-xs font-semibold uppercase tracking-wide text-stone-400" title="Beneficios encontrados en la fuente">Encontrados</th>
+              <th className="px-3 py-3 text-right text-xs font-semibold uppercase tracking-wide text-stone-400" title="Beneficios nuevos o actualizados que se publicaron">Publicados</th>
+              <th className="px-3 py-3 text-right text-xs font-semibold uppercase tracking-wide text-stone-400" title="Quedaron en revisión">Revisión</th>
+              <th className="px-3 py-3 text-right text-xs font-semibold uppercase tracking-wide text-stone-400" title="Fallaron al procesarse">Fallidos</th>
+              <th className="px-3 py-3 text-right text-xs font-semibold uppercase tracking-wide text-stone-400" title="Dejaron de estar en la fuente y se vencieron">Vencidos</th>
+              <th className="px-3 py-3 text-xs font-semibold uppercase tracking-wide text-stone-400">Acción</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-stone-100">
             {issuers.map(({ slug, name }) => {
-              const run = lastRuns[slug];
+              const summary = summaries[slug];
+              const run = summary?.lastRun ?? null;
               const state = runStates[slug];
+              const stale = summary?.isStale ?? false;
               return (
-                <tr key={slug} className="hover:bg-stone-50">
-                  <td className="px-4 py-3 font-medium text-stone-900">{name}</td>
-                  <td className="px-4 py-3 text-stone-400">{formatDate(run?.created_at ?? null)}</td>
-                  <td className="px-4 py-3">
-                    {run ? <StatusBadge status={run.status} /> : <span className="text-stone-300">—</span>}
+                <tr key={slug} className={`align-top ${stale ? "bg-amber-50/60 hover:bg-amber-50" : "hover:bg-stone-50"}`}>
+                  <td className="px-3 py-3">
+                    <p className="font-medium text-stone-900">{name}</p>
+                    {summary?.lastError && (
+                      <p className="mt-1 max-w-md break-words text-xs text-stone-500" title={summary.lastError.raw}>
+                        Último error ({formatDate(summary.lastError.at)}): {summary.lastError.text}
+                      </p>
+                    )}
                   </td>
-                  <td className="px-4 py-3 text-stone-500">{run?.items_found ?? "—"}</td>
-                  <td className="px-4 py-3 text-stone-500">{run?.items_inserted ?? "—"}</td>
-                  <td className="px-4 py-3">
+                  <td className="px-3 py-3">
+                    {run ? (
+                      <div className="flex flex-col items-start gap-1">
+                        <span className="whitespace-nowrap text-stone-500">{formatDate(run.started_at)}</span>
+                        <StatusBadge status={run.status} />
+                      </div>
+                    ) : (
+                      <span className="text-stone-300">{runsLoading ? "…" : "Sin corridas"}</span>
+                    )}
+                  </td>
+                  <td className="px-3 py-3">
+                    {summary?.lastSuccessAt ? (
+                      <div className="flex flex-col">
+                        <span className="whitespace-nowrap text-stone-500">{formatDate(summary.lastSuccessAt)}</span>
+                        <span className={`text-xs ${stale ? "font-medium text-amber-800" : "text-stone-400"}`}>
+                          hace {summary.daysSinceSuccess} {summary.daysSinceSuccess === 1 ? "día" : "días"}
+                        </span>
+                      </div>
+                    ) : run ? (
+                      <span className="text-xs font-medium text-amber-800">Nunca</span>
+                    ) : (
+                      <span className="text-stone-300">—</span>
+                    )}
+                  </td>
+                  <td className="px-3 py-3 text-right tabular-nums text-stone-500">{formatCount(run?.items_found)}</td>
+                  <td className="px-3 py-3 text-right tabular-nums text-stone-500">{formatCount(run?.items_inserted)}</td>
+                  <td className="px-3 py-3 text-right tabular-nums text-stone-500">{formatCount(run?.items_needs_review)}</td>
+                  <td className="px-3 py-3 text-right tabular-nums text-stone-500">{formatCount(run?.items_failed)}</td>
+                  <td className="px-3 py-3 text-right tabular-nums text-stone-500">{formatCount(run?.items_expired)}</td>
+                  <td className="px-3 py-3">
                     <div className="flex flex-col gap-1">
                       <button
                         className="rounded-md bg-stone-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-stone-800 disabled:opacity-50 transition-colors"
@@ -468,7 +565,7 @@ export function Operaciones() {
 
   return (
     <div className="h-full overflow-y-auto">
-      <div className="max-w-5xl mx-auto px-6 py-8">
+      <div className="max-w-6xl mx-auto px-6 py-8">
       <div className="mb-6">
         <h1 className="text-lg font-semibold text-stone-900">Operaciones</h1>
         <p className="mt-0.5 text-sm text-stone-400">Extracción de beneficios y operaciones de publicación.</p>
