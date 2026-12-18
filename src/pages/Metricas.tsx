@@ -17,13 +17,6 @@ type BenefitStats = {
   ignored: number;
 };
 
-type ScraperRun = {
-  issuer_slug: string;
-  status: string;
-  started_at: string;
-  finished_at: string | null;
-};
-
 type NeedsReviewByIssuer = {
   issuer_slug: string;
   count: number;
@@ -37,7 +30,6 @@ type WeeklyEntry = {
 type Metrics = {
   users: UserStats;
   benefits: BenefitStats;
-  scraper_runs: ScraperRun[];
   weekly_users: WeeklyEntry[];
   needs_review_by_issuer: NeedsReviewByIssuer[];
 };
@@ -50,25 +42,6 @@ function StatCard({ label, value, sub }: { label: string; value: number | string
       {sub && <p className="text-xs text-stone-400 mt-1">{sub}</p>}
     </div>
   );
-}
-
-const STATUS_STYLES: Record<string, string> = {
-  succeeded: "bg-emerald-100 text-emerald-700",
-  failed: "bg-red-100 text-red-700",
-  running: "bg-blue-100 text-blue-700",
-  pending: "bg-amber-100 text-amber-700",
-};
-
-const STATUS_LABELS: Record<string, string> = {
-  succeeded: "Exitoso",
-  failed: "Con error",
-  running: "En curso",
-  pending: "Pendiente",
-};
-
-function formatDate(iso: string | null) {
-  if (!iso) return "—";
-  return new Date(iso).toLocaleString("es-CL", { dateStyle: "short", timeStyle: "short" });
 }
 
 function pct(value: number, total: number) {
@@ -105,7 +78,7 @@ export function Metricas() {
     );
   }
 
-  const { users, benefits, scraper_runs, weekly_users, needs_review_by_issuer } = metrics;
+  const { users, benefits, weekly_users, needs_review_by_issuer } = metrics;
   const weeklyList = weekly_users ?? [];
   const maxWeekCount = Math.max(...weeklyList.map((w) => w.count), 1);
   const totalBenefits = benefits.published + benefits.needs_review + benefits.failed + benefits.pending + benefits.ignored || 1;
@@ -226,39 +199,6 @@ export function Metricas() {
                           {row.count}
                         </span>
                       </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </section>
-        )}
-
-        {/* ── Scrapers ── */}
-        {scraper_runs?.length > 0 && (
-          <section className="flex flex-col gap-4">
-            <h2 className="text-xs font-semibold uppercase tracking-wider text-stone-400">
-              Última ejecución de scrapers
-            </h2>
-            <div className="overflow-hidden rounded-xl border border-stone-200 bg-white">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="border-b border-stone-100 bg-stone-50 text-left">
-                    <th className="px-4 py-3 text-xs font-medium text-stone-500">Emisor</th>
-                    <th className="px-4 py-3 text-xs font-medium text-stone-500">Estado</th>
-                    <th className="px-4 py-3 text-xs font-medium text-stone-500">Última ejecución</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-stone-100">
-                  {scraper_runs.map((run) => (
-                    <tr key={run.issuer_slug} className="hover:bg-stone-50">
-                      <td className="px-4 py-3 font-medium text-stone-800">{run.issuer_slug}</td>
-                      <td className="px-4 py-3">
-                        <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${STATUS_STYLES[run.status] ?? "bg-stone-100 text-stone-500"}`}>
-                          {STATUS_LABELS[run.status] ?? run.status}
-                        </span>
-                      </td>
-                      <td className="px-4 py-3 text-stone-400">{formatDate(run.started_at)}</td>
                     </tr>
                   ))}
                 </tbody>
