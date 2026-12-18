@@ -33,7 +33,7 @@ navegación manual.
 src/
   components/   Layout.tsx, ProtectedRoute.tsx
   lib/          supabase.ts, useIssuers.ts, styles.ts
-  pages/        BenefitsList, BenefitEdit, Merchants, Clasificacion, Scrapers, Pipeline, Operaciones
+  pages/        BenefitsList, BenefitEdit, Merchants, Clasificacion, Pipeline, Operaciones (Extracción muestra las últimas corridas por emisor; contrato en `patoapp-scrapers/docs/operations.md`)
 ```
 
 - Estilos compartidos (inputs, selects, botones) → `src/lib/styles.ts` (`inputCls`, `selectCls`, etc.)
