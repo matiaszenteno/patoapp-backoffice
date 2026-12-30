@@ -55,6 +55,11 @@ const BellIcon = ({ className }: IconProps) => (
     <path d="M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" /><path d="M13.73 21a2 2 0 0 1-3.46 0" />
   </svg>
 );
+const ContractIcon = ({ className }: IconProps) => (
+  <svg className={className} fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24">
+    <path d="M6 3h9l4 4v14H6z" /><path d="M15 3v4h4" /><path d="M9 12h7M9 16h5" />
+  </svg>
+);
 const ChevronIcon = ({ className }: IconProps) => (
   <svg className={className} fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24">
     <path d="m15 6-6 6 6 6" />
@@ -70,6 +75,7 @@ const NAV_ITEMS = [
   { to: "/feedback", label: "Feedback", icon: ChatIcon },
   { to: "/app-feedback", label: "Feedback app", icon: InboxIcon },
   { to: "/notificaciones", label: "Notificaciones", icon: BellIcon },
+  { to: "/contratos", label: "Contratos", icon: ContractIcon },
   { to: "/metricas", label: "Métricas", icon: ChartIcon },
   { to: "/salud-beneficios", label: "Comparar catálogo", icon: ChartIcon },
   { to: "/logs", label: "Logs", icon: ListIcon },
