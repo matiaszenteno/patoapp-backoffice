@@ -843,14 +843,21 @@ export function Notificaciones() {
   const [deliveryRefreshMessage, setDeliveryRefreshMessage] = useState<string | null>(null);
   const reconciledOnEntry = useRef(false);
   const [cancellingId, setCancellingId] = useState<string | null>(null);
+  const [historyError, setHistoryError] = useState<string | null>(null);
 
   const loadCampaigns = useCallback(async () => {
     setLoading(true);
-    const { data } = await supabase
+    setHistoryError(null);
+    const { data, error } = await supabase
       .from("notification_campaigns")
       .select("id, title, status, sent_count, error_message, created_at, sent_at, test_of_campaign_id")
       .order("created_at", { ascending: false })
       .limit(100);
+    if (error) {
+      setHistoryError(`No se pudo leer el historial: ${error.message}`);
+      setLoading(false);
+      return;
+    }
     const rows = (data as CampaignRow[] | null) ?? [];
     if (rows.length === 0) {
       setCampaigns([]);
@@ -985,12 +992,17 @@ export function Notificaciones() {
           {deliveryRefreshMessage ? (
             <p className="text-xs text-stone-500">{deliveryRefreshMessage}</p>
           ) : null}
-          <CampaignsList
-            campaigns={campaigns}
-            cancellingId={cancellingId}
-            loading={loading}
-            onCancel={(campaign) => void cancelCampaign(campaign)}
-          />
+          {historyError ? (
+            <p className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{historyError}</p>
+          ) : null}
+          {historyError && campaigns.length === 0 ? null : (
+            <CampaignsList
+              campaigns={campaigns}
+              cancellingId={cancellingId}
+              loading={loading}
+              onCancel={(campaign) => void cancelCampaign(campaign)}
+            />
+          )}
         </div>
       </div>
     </div>
