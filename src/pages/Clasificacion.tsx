@@ -11,7 +11,6 @@ import {
   formFromDraft,
   isCorrectionStale,
   isSupportedDraftSchema,
-  triggersFullPipeline,
   type FormState,
   type IngestionDraft,
 } from "../lib/classification/draft";
@@ -23,6 +22,7 @@ import {
   getChangedCorrectionFields,
   getFunctionErrorMessage,
   getReprocessFailureMessage,
+  runsFullPipeline,
 } from "../lib/correctionReprocess";
 import { supabase } from "../lib/supabase";
 import { useIssuers } from "../lib/useIssuers";
@@ -375,12 +375,20 @@ export function Clasificacion() {
 
   const provenance = data?.draft?.field_provenance;
   const task = getReviewTask(data?.blockers ?? [], provenance);
+  const changedFields = vals && data?.draft
+    ? getChangedCorrectionFields(data.existingCorrection, buildCorrectionFields({
+      blockers: data.blockers,
+      confirmReview: task.confirmsReview,
+      draft: data.draft,
+      vals,
+    }))
+    : [];
   const action = vals
     ? getPrimaryAction(
       task,
       vals,
       labelsForFields([...task.missingFields, "ends_at"]),
-      !!data?.draft && triggersFullPipeline(data.draft, vals),
+      runsFullPipeline(changedFields),
     )
     : null;
   const canSave = !!vals && !!data?.draft && !data.unsupported && !action?.disabledReason;

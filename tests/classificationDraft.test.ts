@@ -7,10 +7,9 @@ import {
   formFromDraft,
   isCorrectionStale,
   isSupportedDraftSchema,
-  triggersFullPipeline,
   type IngestionDraft,
 } from "../src/lib/classification/draft.ts";
-import { getChangedCorrectionFields } from "../src/lib/correctionReprocess.ts";
+import { getChangedCorrectionFields, runsFullPipeline } from "../src/lib/correctionReprocess.ts";
 
 function makeDraft(overrides: Partial<IngestionDraft> = {}): IngestionDraft {
   return {
@@ -196,16 +195,25 @@ test("acepta los schemas v1 y v2 y rechaza uno que este cliente no conoce", () =
   assert.equal(isSupportedDraftSchema("2099-01-draft-v9"), false);
 });
 
-test("sólo título y categoría hacen correr el pipeline completo", () => {
+test("sabe si lo que se va a guardar corre el pipeline completo", () => {
   const draft = makeDraft();
   const vals = formFromDraft(draft.draft, null, null);
+  const runs = (previous: Record<string, unknown> | null, edits: Partial<typeof vals> = {}) =>
+    runsFullPipeline(getChangedCorrectionFields(previous, buildCorrectionFields({
+      blockers: ["needs_manual_review"],
+      confirmReview: true,
+      draft,
+      vals: { ...vals, ...edits },
+    })));
 
-  assert.equal(triggersFullPipeline(draft, vals), false);
-  assert.equal(triggersFullPipeline(draft, { ...vals, ends_at: "2027-01-31", value: "30" }), false);
-  assert.equal(triggersFullPipeline(draft, { ...vals, title: " 20% en Nike " }), false);
-  assert.equal(triggersFullPipeline(draft, { ...vals, title: "" }), false);
-  assert.equal(triggersFullPipeline(draft, { ...vals, title: "20% en Nike los jueves" }), true);
-  assert.equal(triggersFullPipeline(draft, { ...vals, category_slug: "moda" }), true);
+  assert.equal(runs(null), false);
+  assert.equal(runs(null, { ends_at: "2027-01-31", value: "30" }), false);
+  assert.equal(runs(null, { title: "20% en Nike los jueves" }), true);
+  assert.equal(runs(null, { category_slug: "moda" }), true);
+  // Reescribir el título ya corregido no es un cambio; quitarlo sí.
+  const previous = { needs_review: false, title: "Nike al 20%" };
+  assert.equal(runs(previous, { title: "Nike al 20%" }), false);
+  assert.equal(runs(previous), true);
 });
 
 // Misma regla que correction_staleness.py: v1 sigue siendo legible, así que una corrección
