@@ -23,6 +23,7 @@ test("acepta un reporte básico y rechaza uno con otra forma", () => {
 
 test("un grupo pequeño y un dato sin medir no parecen un cero", () => {
   assert.equal(totalLabel("few"), "Menos de 10 personas");
+  assert.equal(totalLabel("hidden"), "Oculto por privacidad");
   assert.equal(totalLabel("unmeasured"), "Aún no se mide");
   assert.equal(totalLabel(1240), "1.240");
 });
@@ -37,6 +38,7 @@ test("compara con el mes anterior sólo si los dos valores existen", () => {
 test("el porcentaje de apertura no delata un grupo pequeño", () => {
   assert.equal(openedLabel(138, 1150), "138 (12%)");
   assert.equal(openedLabel("few", 1150), "Menos de 10 personas");
+  assert.equal(openedLabel("hidden", 12), "Oculto por privacidad");
 });
 
 test("recomienda un día sólo si uno supera al resto", () => {

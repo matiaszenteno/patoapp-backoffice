@@ -33,7 +33,7 @@ function Bars({ title, rows, empty }: { title: string; rows: Ranking; empty: str
         <ul className="mt-2 flex flex-col gap-2">
           {rows.map((row) => (
             <li className="grid grid-cols-[8rem_1fr_3.5rem] items-center gap-3 text-sm" key={row.name}>
-              <span className="truncate text-stone-700" title={row.name}>{row.name}</span>
+              <span className="truncate text-stone-700 print:whitespace-normal" title={row.name}>{row.name}</span>
               <span className="h-3 rounded-sm bg-teal-700 print:[print-color-adjust:exact]" style={{ width: `${(row.views / max) * 100}%` }} />
               <span className="text-right tabular-nums text-stone-900">{row.views.toLocaleString("es-CL")}</span>
             </li>
@@ -106,7 +106,7 @@ export function IssuerReportView({ report, previous, logoUrl }: {
       )}
 
       <div className={detailed ? "grid gap-6 md:grid-cols-2 print:grid-cols-2" : ""}>
-        <Bars empty={FEW_DATA} rows={metrics.top_merchants} title="Descuentos más vistos" />
+        <Bars empty={FEW_DATA} rows={metrics.top_merchants} title="Comercios más vistos" />
         {detailed && (
           <>
             <Bars empty={FEW_DATA} rows={metrics.communes ?? []} title="Descuentos vistos por comuna" />

@@ -2,8 +2,9 @@ import { z } from "zod";
 import { monthLabel } from "./commercialCampaigns.ts";
 
 // Contrato con scrapers/issuer_reports.py de patoapp-scrapers (docs/issuer-reports.md).
-// "few": describe a menos de 10 personas y no se muestra. "unmeasured": la app no lo registraba.
-const total = z.union([z.number(), z.enum(["few", "unmeasured"])]);
+// "few": describe a menos de 10 personas y no se muestra. "hidden": restado de otro
+// total, dejaría a la vista a un grupo así. "unmeasured": la app no lo registraba.
+const total = z.union([z.number(), z.enum(["few", "hidden", "unmeasured"])]);
 const ranking = z.array(z.object({ name: z.string(), views: z.number() }));
 
 const metricsSchema = z.object({
@@ -48,6 +49,7 @@ export function parseReports(data: unknown): IssuerReport[] {
 
 export function totalLabel(value: Total): string {
   if (value === "few") return "Menos de 10 personas";
+  if (value === "hidden") return "Oculto por privacidad";
   if (value === "unmeasured") return "Aún no se mide";
   return value.toLocaleString("es-CL");
 }
