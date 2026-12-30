@@ -98,6 +98,7 @@ test("un segundo guardado conserva lo corregido antes que el operador no tocó",
   });
   // Lo que el operador vuelve a cambiar manda sobre lo corregido antes.
   assert.equal(save({ value: "35" }).value, 35);
+  assert.equal("value" in save({ value: "" }), false);
 });
 
 test("confirmar tras un cambio del raw conserva la categoría corregida y nada más", () => {

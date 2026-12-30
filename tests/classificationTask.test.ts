@@ -139,7 +139,7 @@ test("no deja publicar un vencido sin fecha de término", () => {
   assert.equal(action.disabledReason, "Corregí la fecha de término antes de publicar");
 });
 
-test("un conflicto de la fuente avisa que guardar no publica", () => {
+test("un conflicto de la fuente avisa que guardar quizás no publica", () => {
   // clear_manual_review no limpia estas razones aunque la corrección traiga needs_review=false.
   for (const reason of [
     "source_conflict",
@@ -150,19 +150,27 @@ test("un conflicto de la fuente avisa que guardar no publica", () => {
     const task = getReviewTask([reason, "needs_manual_review"], { [`needs_review:${reason}`]: { reason } });
     const action = getPrimaryAction(task, makeVals(), LABELS, true);
 
-    assert.equal(action.label, "Guardar sin publicar", reason);
-    assert.match(action.notice ?? "", /seguirá en revisión/);
+    assert.equal(action.label, "Guardar corrección", reason);
+    assert.match(action.notice ?? "", /Puede seguir en revisión/);
     assert.equal(action.disabledReason, null);
   }
 });
 
-test("una corrección obsoleta sólo se publica si la edición corre el pipeline completo", () => {
+test("un vencido con otra razón de revisión conserva la confirmación explícita", () => {
+  const task = getReviewTask(["benefit_expired", "needs_manual_review"], {
+    "needs_review:stale_correction": { reason: "stale_correction" },
+  });
+
+  assert.equal(getPrimaryAction(task, makeVals(), LABELS).needsConfirmation, true);
+});
+
+test("una corrección obsoleta ofrece publicar sólo si la edición corre el pipeline completo", () => {
   const task = getReviewTask(["needs_manual_review"], {
     "needs_review:stale_correction": { reason: "stale_correction" },
   });
 
   const soloConfirmar = getPrimaryAction(task, makeVals(), LABELS, false);
-  assert.equal(soloConfirmar.label, "Guardar sin publicar");
+  assert.equal(soloConfirmar.label, "Guardar corrección");
   assert.match(soloConfirmar.notice ?? "", /título o la categoría/);
 
   const conTitulo = getPrimaryAction(task, makeVals(), LABELS, true);

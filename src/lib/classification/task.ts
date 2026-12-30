@@ -65,7 +65,9 @@ export type PrimaryAction = {
   /** Publicar un beneficio vencido lo expone a usuarios finales: exige confirmación. */
   needsConfirmation: boolean;
   label: string;
-  /** Guardar es válido, pero no va a publicar el beneficio: por qué y qué hacer. */
+  /** Guardar quizás no baste para publicar: por qué y qué hacer. No promete que no se publique,
+   *  porque el pipeline también corre completo por causas que esta ficha no ve
+   *  (scrapers/ingestion/correction_resume.py). */
   notice: string | null;
 };
 
@@ -80,18 +82,16 @@ export function getPrimaryAction(
   if (task.reasons.some((reason) => SOURCE_BLOCKING_REASONS.has(reason))) {
     return {
       ...action,
-      label: "Guardar sin publicar",
-      needsConfirmation: false,
-      notice: "Guardar no lo publica: seguirá en revisión hasta que el emisor corrija su información.",
+      label: "Guardar corrección",
+      notice: "Puede seguir en revisión: el emisor publica información contradictoria o incompleta.",
     };
   }
 
   if (!rerunsPipeline && task.reasons.some((reason) => FULL_PIPELINE_REASONS.has(reason))) {
     return {
       ...action,
-      label: "Guardar sin publicar",
-      needsConfirmation: false,
-      notice: "Confirmar no basta para publicarlo: ajustá también el título o la categoría.",
+      label: "Guardar corrección",
+      notice: "Puede seguir en revisión: para publicarlo, ajustá también el título o la categoría.",
     };
   }
 

@@ -86,6 +86,19 @@ const DURABLE_CORRECTION_FIELDS = new Set([
 const RULE_KEYS = ["max_cap", "frequency", "days", "min_purchase", "installments_count"];
 const REDEMPTION_KEYS = ["code", "url", "qr_url"];
 
+/** Campos de la corrección que el formulario edita con más de un control. */
+const COMPOUND_FORM_KEYS: Record<string, (keyof FormState)[]> = {
+  benefit_rules: [
+    "br_cuotas_minimas",
+    "br_dias_mode",
+    "br_dias_validos",
+    "br_frequency",
+    "br_max_cap",
+    "br_min_compra",
+  ],
+  redemption_details: ["rd_code", "rd_url", "redemption_method"],
+};
+
 export function serializeRedemptionDetails(
   method: string,
   code: string,
@@ -339,8 +352,12 @@ export function buildCorrectionFields({
 
   // El draft ya trae aplicada la corrección anterior, así que lo corregido antes "coincide" con
   // él. El guardado reemplaza la corrección completa: sin reponerlo, se perdería en silencio.
+  // Vaciar el campo en el formulario sí la quita, y vuelve a mandar la fuente.
+  const initial = formFromDraft(draft.draft, applied, null);
   for (const [field, value] of Object.entries(applied ?? {})) {
-    if (!hasOwnValue(cf, field) && sameCorrectionValue(value, draft.draft[field])) cf[field] = value;
+    if (hasOwnValue(cf, field) || !sameCorrectionValue(value, draft.draft[field])) continue;
+    const formKeys = COMPOUND_FORM_KEYS[field] ?? [field as keyof FormState];
+    if (formKeys.every((key) => sameCorrectionValue(vals[key], initial[key]))) cf[field] = value;
   }
 
   return cf;

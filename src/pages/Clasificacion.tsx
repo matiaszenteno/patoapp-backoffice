@@ -167,6 +167,10 @@ export function Clasificacion() {
       if (draftRes.error) {
         throw new Error(`No se pudo leer el draft: ${draftRes.error.message}`);
       }
+      // Seguir sin la corrección guardada haría que el próximo upsert la borre sin aviso.
+      if (correctionRes.error) {
+        throw new Error(`No se pudo leer la corrección guardada: ${correctionRes.error.message}`);
+      }
 
       const draft = draftRes.data as IngestionDraft | null;
       const unsupported = !!draft && !isSupportedDraftSchema(draft.schema_version);
