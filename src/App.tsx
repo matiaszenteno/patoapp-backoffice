@@ -16,6 +16,7 @@ import { Logs } from "./pages/Logs";
 import { Notificaciones } from "./pages/Notificaciones";
 import { Campanas } from "./pages/Campanas";
 import { Contratos } from "./pages/Contratos";
+import { Reportes } from "./pages/Reportes";
 import { SaludBeneficios } from "./pages/SaludBeneficios";
 
 export default function App() {
@@ -47,6 +48,7 @@ export default function App() {
           <Route path="/notificaciones" element={<Notificaciones />} />
           <Route path="/campanas" element={<Campanas />} />
           <Route path="/contratos" element={<Contratos />} />
+          <Route path="/reportes" element={<Reportes />} />
           <Route path="/scrapers" element={<Navigate replace to="/operaciones" />} />
           <Route path="/pipeline" element={<Navigate replace to="/operaciones" />} />
         </Route>

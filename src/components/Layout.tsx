@@ -82,6 +82,7 @@ const NAV_ITEMS = [
   { to: "/notificaciones", label: "Notificaciones", icon: BellIcon },
   { to: "/campanas", label: "Campañas", icon: CalendarIcon },
   { to: "/contratos", label: "Contratos", icon: ContractIcon },
+  { to: "/reportes", label: "Reportes", icon: ChartIcon },
   { to: "/metricas", label: "Métricas", icon: ChartIcon },
   { to: "/salud-beneficios", label: "Comparar catálogo", icon: ChartIcon },
   { to: "/logs", label: "Logs", icon: ListIcon },
@@ -123,9 +124,9 @@ export function Layout() {
     }`;
 
   return (
-    <div className="flex h-screen bg-stone-50">
+    <div className="flex h-screen bg-stone-50 print:block print:h-auto print:bg-white">
       <aside
-        className={`shrink-0 border-r border-stone-200 bg-stone-100 flex flex-col transition-[width] duration-200 ${
+        className={`shrink-0 border-r border-stone-200 bg-stone-100 flex flex-col transition-[width] duration-200 print:hidden ${
           collapsed ? "w-14" : "w-56"
         }`}
       >
@@ -188,7 +189,7 @@ export function Layout() {
         </div>
       </aside>
 
-      <main className="flex-1 min-w-0 overflow-hidden">
+      <main className="flex-1 min-w-0 overflow-hidden print:overflow-visible">
         <Outlet />
       </main>
     </div>
