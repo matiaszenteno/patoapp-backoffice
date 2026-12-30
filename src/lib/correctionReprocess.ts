@@ -45,8 +45,8 @@ export function getChangedCorrectionFields(
   const before = previous ?? {};
   const allFields = new Set([...Object.keys(before), ...Object.keys(saved)]);
   return [...allFields].filter((field) =>
-    (field in before) !== (field in saved)
-    || !sameCorrectionValue(before[field], saved[field])
+    // Sin normalizar: undefined (sin corregir) y null (vaciado) son distintos.
+    JSON.stringify(before[field]) !== JSON.stringify(saved[field])
     || (draft !== null && field in saved && !sameCorrectionValue(saved[field], draft[field]))
   );
 }

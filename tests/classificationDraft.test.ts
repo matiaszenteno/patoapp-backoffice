@@ -133,6 +133,16 @@ test("vaciar la imagen se guarda como override a null", () => {
   assert.deepEqual(cf, { image_url: null });
 });
 
+test("un tipo sin monto no guarda un valor ni se reprocesa en cada guardado", () => {
+  const draft = makeDraft({ draft: { ...makeDraft().draft, value: null, value_type: "two_for_one" } });
+  const applied = { value: 40, value_type: "two_for_one" };
+  const vals = formFromDraft(draft.draft, applied, null);
+  const cf = buildCorrectionFields({ applied, blockers: [], confirmReview: false, draft, vals });
+
+  assert.deepEqual(cf, { value_type: "two_for_one" });
+  assert.deepEqual(getChangedCorrectionFields(cf, cf, draft.draft), []);
+});
+
 test("señala los campos vaciados que el pipeline no puede dejar vacíos", () => {
   const draft = makeDraft();
   const vals = formFromDraft(draft.draft, null, null);
