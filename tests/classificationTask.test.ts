@@ -139,6 +139,37 @@ test("no deja publicar un vencido sin fecha de término", () => {
   assert.equal(action.disabledReason, "Corregí la fecha de término antes de publicar");
 });
 
+test("un conflicto de la fuente avisa que guardar no publica", () => {
+  // clear_manual_review no limpia estas razones aunque la corrección traiga needs_review=false.
+  for (const reason of [
+    "source_conflict",
+    "source_offer_operation_incomplete",
+    "source_offer_unrepresented",
+    "validity_conflict",
+  ]) {
+    const task = getReviewTask([reason, "needs_manual_review"], { [`needs_review:${reason}`]: { reason } });
+    const action = getPrimaryAction(task, makeVals(), LABELS, true);
+
+    assert.equal(action.label, "Guardar sin publicar", reason);
+    assert.match(action.notice ?? "", /seguirá en revisión/);
+    assert.equal(action.disabledReason, null);
+  }
+});
+
+test("una corrección obsoleta sólo se publica si la edición corre el pipeline completo", () => {
+  const task = getReviewTask(["needs_manual_review"], {
+    "needs_review:stale_correction": { reason: "stale_correction" },
+  });
+
+  const soloConfirmar = getPrimaryAction(task, makeVals(), LABELS, false);
+  assert.equal(soloConfirmar.label, "Guardar sin publicar");
+  assert.match(soloConfirmar.notice ?? "", /título o la categoría/);
+
+  const conTitulo = getPrimaryAction(task, makeVals(), LABELS, true);
+  assert.equal(conTitulo.label, "Confirmar y publicar");
+  assert.equal(conTitulo.notice, null);
+});
+
 test("no duplica campos cuando dos blockers apuntan al mismo", () => {
   const task = getReviewTask(["description_missing", "ai_description_missing"], null);
   assert.deepEqual(task.missingFields, ["ai_description"]);

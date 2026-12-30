@@ -11,6 +11,7 @@ import {
   formFromDraft,
   isCorrectionStale,
   isSupportedDraftSchema,
+  triggersFullPipeline,
   type FormState,
   type IngestionDraft,
 } from "../lib/classification/draft";
@@ -375,7 +376,12 @@ export function Clasificacion() {
   const provenance = data?.draft?.field_provenance;
   const task = getReviewTask(data?.blockers ?? [], provenance);
   const action = vals
-    ? getPrimaryAction(task, vals, labelsForFields([...task.missingFields, "ends_at"]))
+    ? getPrimaryAction(
+      task,
+      vals,
+      labelsForFields([...task.missingFields, "ends_at"]),
+      !!data?.draft && triggersFullPipeline(data.draft, vals),
+    )
     : null;
   const canSave = !!vals && !!data?.draft && !data.unsupported && !action?.disabledReason;
 
@@ -628,6 +634,8 @@ export function Clasificacion() {
                   <span className="text-stone-500">{action.disabledReason}</span>
                 ) : result?.ok ? (
                   <span className="text-stone-500">{result.msg}</span>
+                ) : action?.notice ? (
+                  <span className="font-medium text-amber-800">{action.notice}</span>
                 ) : null}
               </div>
               <div className="flex items-center gap-2">

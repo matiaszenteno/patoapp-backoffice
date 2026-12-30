@@ -7,6 +7,7 @@ import {
   formFromDraft,
   isCorrectionStale,
   isSupportedDraftSchema,
+  triggersFullPipeline,
   type IngestionDraft,
 } from "../src/lib/classification/draft.ts";
 import { getChangedCorrectionFields } from "../src/lib/correctionReprocess.ts";
@@ -193,6 +194,18 @@ test("acepta los schemas v1 y v2 y rechaza uno que este cliente no conoce", () =
   assert.equal(isSupportedDraftSchema("2026-07-draft-v1"), true);
   assert.equal(isSupportedDraftSchema("2026-10-draft-v2"), true);
   assert.equal(isSupportedDraftSchema("2099-01-draft-v9"), false);
+});
+
+test("sólo título y categoría hacen correr el pipeline completo", () => {
+  const draft = makeDraft();
+  const vals = formFromDraft(draft.draft, null, null);
+
+  assert.equal(triggersFullPipeline(draft, vals), false);
+  assert.equal(triggersFullPipeline(draft, { ...vals, ends_at: "2027-01-31", value: "30" }), false);
+  assert.equal(triggersFullPipeline(draft, { ...vals, title: " 20% en Nike " }), false);
+  assert.equal(triggersFullPipeline(draft, { ...vals, title: "" }), false);
+  assert.equal(triggersFullPipeline(draft, { ...vals, title: "20% en Nike los jueves" }), true);
+  assert.equal(triggersFullPipeline(draft, { ...vals, category_slug: "moda" }), true);
 });
 
 // Misma regla que correction_staleness.py: v1 sigue siendo legible, así que una corrección

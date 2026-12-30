@@ -6,8 +6,10 @@ import type { FormState } from "./draft.ts";
 import {
   BLOCKER_FIELD,
   BLOCKER_REVIEW_FIELDS,
+  FULL_PIPELINE_REASONS,
   getFieldsToReview,
   getReviewReasons,
+  SOURCE_BLOCKING_REASONS,
   type FieldProvenance,
 } from "./vocabulary.ts";
 
@@ -63,13 +65,44 @@ export type PrimaryAction = {
   /** Publicar un beneficio vencido lo expone a usuarios finales: exige confirmación. */
   needsConfirmation: boolean;
   label: string;
+  /** Guardar es válido, pero no va a publicar el beneficio: por qué y qué hacer. */
+  notice: string | null;
 };
 
 export function getPrimaryAction(
   task: ReviewTask,
   vals: FormState,
   fieldLabels: Record<string, string>,
+  rerunsPipeline = false,
 ): PrimaryAction {
+  const action = getPublishAction(task, vals, fieldLabels);
+
+  if (task.reasons.some((reason) => SOURCE_BLOCKING_REASONS.has(reason))) {
+    return {
+      ...action,
+      label: "Guardar sin publicar",
+      needsConfirmation: false,
+      notice: "Guardar no lo publica: seguirá en revisión hasta que el emisor corrija su información.",
+    };
+  }
+
+  if (!rerunsPipeline && task.reasons.some((reason) => FULL_PIPELINE_REASONS.has(reason))) {
+    return {
+      ...action,
+      label: "Guardar sin publicar",
+      needsConfirmation: false,
+      notice: "Confirmar no basta para publicarlo: ajustá también el título o la categoría.",
+    };
+  }
+
+  return { ...action, notice: null };
+}
+
+function getPublishAction(
+  task: ReviewTask,
+  vals: FormState,
+  fieldLabels: Record<string, string>,
+): Omit<PrimaryAction, "notice"> {
   const pending = getPendingFields(task, vals);
   const disabledReason = pending.length
     ? `Completá ${pending.map((field) => fieldLabels[field] ?? field).join(", ")}`

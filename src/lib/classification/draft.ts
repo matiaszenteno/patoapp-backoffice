@@ -246,6 +246,16 @@ export function correctionForDraft(
   );
 }
 
+/** ¿La edición toca un campo que hace correr el pipeline completo? El resto de las
+ *  correcciones va por la vía rápida, que no recalcula las razones de revisión.
+ *  Son los campos "pipeline completo" de docs/pipeline.md en scrapers que esta ficha edita. */
+export function triggersFullPipeline(draft: IngestionDraft, vals: FormState): boolean {
+  const original = formFromDraft(draft.draft, null, null);
+  return (["title", "category_slug"] as const).some(
+    (field) => vals[field].trim() !== "" && vals[field].trim() !== original[field].trim(),
+  );
+}
+
 /** Arma el payload de corrección: sólo los campos donde el operador se apartó del draft.
  *
  *  `confirmReview` es la acción de confirmación humana, no un campo del formulario. Antes
