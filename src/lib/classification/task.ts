@@ -6,8 +6,10 @@ import type { FormState } from "./draft.ts";
 import {
   BLOCKER_FIELD,
   BLOCKER_REVIEW_FIELDS,
+  FULL_PIPELINE_REASONS,
   getFieldsToReview,
   getReviewReasons,
+  SOURCE_BLOCKING_REASONS,
   type FieldProvenance,
 } from "./vocabulary.ts";
 
@@ -63,13 +65,54 @@ export type PrimaryAction = {
   /** Publicar un beneficio vencido lo expone a usuarios finales: exige confirmación. */
   needsConfirmation: boolean;
   label: string;
+  /** Guardar quizás no baste para publicar: por qué y qué hacer. No promete que no se publique,
+   *  porque el pipeline también corre completo por causas que esta ficha no ve
+   *  (scrapers/ingestion/correction_resume.py). */
+  notice: string | null;
 };
 
 export function getPrimaryAction(
   task: ReviewTask,
   vals: FormState,
   fieldLabels: Record<string, string>,
+  { rerunsPipeline = false, unclearable = [] }: {
+    rerunsPipeline?: boolean;
+    /** Campos vaciados que el pipeline no puede dejar vacíos (getUnclearableFields). */
+    unclearable?: string[];
+  } = {},
 ): PrimaryAction {
+  const publish = getPublishAction(task, vals, fieldLabels);
+  const action = {
+    ...publish,
+    disabledReason: publish.disabledReason ?? (unclearable.length
+      ? `No se puede dejar vacío: ${unclearable.map((field) => fieldLabels[field] ?? field).join(", ")}`
+      : null),
+  };
+
+  if (task.reasons.some((reason) => SOURCE_BLOCKING_REASONS.has(reason))) {
+    return {
+      ...action,
+      label: "Guardar corrección",
+      notice: "Puede seguir en revisión: el emisor publica información contradictoria o incompleta.",
+    };
+  }
+
+  if (!rerunsPipeline && task.reasons.some((reason) => FULL_PIPELINE_REASONS.has(reason))) {
+    return {
+      ...action,
+      label: "Guardar corrección",
+      notice: "Puede seguir en revisión: para publicarlo, ajustá también el título o la categoría.",
+    };
+  }
+
+  return { ...action, notice: null };
+}
+
+function getPublishAction(
+  task: ReviewTask,
+  vals: FormState,
+  fieldLabels: Record<string, string>,
+): Omit<PrimaryAction, "notice"> {
   const pending = getPendingFields(task, vals);
   const disabledReason = pending.length
     ? `Completá ${pending.map((field) => fieldLabels[field] ?? field).join(", ")}`

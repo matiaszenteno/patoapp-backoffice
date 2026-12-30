@@ -42,6 +42,14 @@ export type IngestionDraft = {
   updated_at: string;
 };
 
+/** Versiones del draft que este cliente sabe leer. Espejo de SUPPORTED_DRAFT_SCHEMA_VERSIONS
+ *  en scrapers/contracts.py: v2 sólo retira `search_facts`, que el backoffice nunca leyó. */
+const SUPPORTED_DRAFT_SCHEMAS = new Set(["2026-07-draft-v1", "2026-10-draft-v2"]);
+
+export function isSupportedDraftSchema(schemaVersion: string): boolean {
+  return SUPPORTED_DRAFT_SCHEMAS.has(schemaVersion);
+}
+
 export const DIAS_OPTIONS = [
   "lunes",
   "martes",
@@ -77,6 +85,8 @@ const DURABLE_CORRECTION_FIELDS = new Set([
 
 const RULE_KEYS = ["max_cap", "frequency", "days", "min_purchase", "installments_count"];
 const REDEMPTION_KEYS = ["code", "url", "qr_url"];
+
+const VALUE_TYPES_WITH_AMOUNT = new Set(["cashback", "fixed_amount", "percentage"]);
 
 export function serializeRedemptionDetails(
   method: string,
@@ -203,6 +213,9 @@ export function formFromDraft(
 
 /** ¿La corrección guardada quedó anclada a un raw o schema que ya cambió?
  *
+ *  Un schema distinto pero todavía soportado no la vuelve stale: es la misma regla que
+ *  aplica el pipeline (scrapers/correction_staleness.py) al reprocesar.
+ *
  *  Única definición de "stale": la UI tiene que avisar exactamente cuando
  *  correctionForDraft recorta. Estuvieron duplicadas y divergieron — la UI sólo miraba
  *  el content hash, así que un bump de schema recortaba la corrección sin avisar. */
@@ -214,7 +227,9 @@ export function isCorrectionStale(
   return (
     baseContentHash !== null && baseContentHash !== draft.source_content_hash
   ) || (
-    baseSchemaVersion !== null && baseSchemaVersion !== draft.schema_version
+    baseSchemaVersion !== null
+    && baseSchemaVersion !== draft.schema_version
+    && !isSupportedDraftSchema(baseSchemaVersion)
   );
 }
 
@@ -233,6 +248,18 @@ export function correctionForDraft(
   );
 }
 
+/** Campos que el operador vació pero el pipeline no acepta vacíos: la vía rápida parte del
+ *  draft guardado, así que seguiría publicando el valor anterior aunque la ficha muestre otro.
+ *  El monto sí puede vaciarse si el tipo de valor no lo lleva (un 2x1, por ejemplo). */
+export function getUnclearableFields(draft: IngestionDraft, vals: FormState): string[] {
+  const fields = ["ai_description", "channel", "redemption_method", "value", "value_type"] as const;
+  return fields.filter((field) =>
+    vals[field].trim() === ""
+    && !!draft.draft[field]
+    && (field !== "value" || VALUE_TYPES_WITH_AMOUNT.has(vals.value_type))
+  );
+}
+
 /** Arma el payload de corrección: sólo los campos donde el operador se apartó del draft.
  *
  *  `confirmReview` es la acción de confirmación humana, no un campo del formulario. Antes
@@ -240,11 +267,14 @@ export function correctionForDraft(
  *  en true, lo que dejó la cola congelada: el blocker `needs_manual_review` nunca se resolvía
  *  y el botón Guardar quedaba deshabilitado para siempre. */
 export function buildCorrectionFields({
+  applied = null,
   blockers,
   confirmReview,
   draft,
   vals,
 }: {
+  /** Corrección guardada que sigue vigente para este draft (correctionForDraft). */
+  applied?: Record<string, unknown> | null;
   blockers: string[];
   confirmReview: boolean;
   draft: IngestionDraft;
@@ -312,13 +342,24 @@ export function buildCorrectionFields({
     cf.redemption_details = mergedRedemption;
   }
 
-  // Vaciar una fecha que el draft traía es un override explícito a null, no un campo ausente.
+  // Vaciar una fecha o la imagen que el draft traía es un override explícito a null, no un
+  // campo ausente.
+  if (!vals.image_url.trim() && draft.draft.image_url) cf.image_url = null;
   if (!vals.starts_at && draft.draft.starts_at) cf.starts_at = null;
   if (!vals.ends_at && draft.draft.ends_at) cf.ends_at = null;
 
   for (const field of Object.keys(cf)) {
     if (field === "benefit_rules" || field === "redemption_details") continue;
     if (sameCorrectionValue(cf[field], draft.draft[field])) delete cf[field];
+  }
+
+  // El draft ya trae aplicada la corrección anterior, así que lo corregido antes "coincide" con
+  // él. El guardado reemplaza la corrección completa: sin reponerlo, se perdería en silencio.
+  // Vaciar el título o la categoría sí la quita, y vuelve a mandar la fuente.
+  for (const [field, value] of Object.entries(applied ?? {})) {
+    if (hasOwnValue(cf, field) || !sameCorrectionValue(value, draft.draft[field])) continue;
+    const emptied = value !== null && vals[field as keyof FormState] === "";
+    if (!emptied) cf[field] = value;
   }
 
   return cf;

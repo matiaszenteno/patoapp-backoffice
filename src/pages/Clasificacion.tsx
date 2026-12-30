@@ -9,7 +9,9 @@ import {
   buildCorrectionFields,
   correctionForDraft,
   formFromDraft,
+  getUnclearableFields,
   isCorrectionStale,
+  isSupportedDraftSchema,
   type FormState,
   type IngestionDraft,
 } from "../lib/classification/draft";
@@ -21,6 +23,7 @@ import {
   getChangedCorrectionFields,
   getFunctionErrorMessage,
   getReprocessFailureMessage,
+  runsFullPipeline,
 } from "../lib/correctionReprocess";
 import { supabase } from "../lib/supabase";
 import { useIssuers } from "../lib/useIssuers";
@@ -52,9 +55,16 @@ type CardData = {
   unsupported: boolean;
 };
 
-const SUPPORTED_DRAFT_SCHEMA = "2026-07-draft-v1";
-
 // ─── Helpers ──────────────────────────────────────────────────────────────────
+
+function appliedCorrection(data: CardData, draft: IngestionDraft): Record<string, unknown> | null {
+  return correctionForDraft(
+    data.existingCorrection,
+    data.correctionBaseContentHash,
+    data.correctionBaseSchemaVersion,
+    draft,
+  );
+}
 
 function formatDateTime(value: string | null) {
   if (!value) return "—";
@@ -158,9 +168,13 @@ export function Clasificacion() {
       if (draftRes.error) {
         throw new Error(`No se pudo leer el draft: ${draftRes.error.message}`);
       }
+      // Seguir sin la corrección guardada haría que el próximo upsert la borre sin aviso.
+      if (correctionRes.error) {
+        throw new Error(`No se pudo leer la corrección guardada: ${correctionRes.error.message}`);
+      }
 
       const draft = draftRes.data as IngestionDraft | null;
-      const unsupported = !!draft && draft.schema_version !== SUPPORTED_DRAFT_SCHEMA;
+      const unsupported = !!draft && !isSupportedDraftSchema(draft.schema_version);
       const existing = (correctionRes.data?.corrected_fields as Record<string, unknown> | null) ?? null;
       const note = (correctionRes.data?.note as string | null) ?? null;
       const baseContentHash = (correctionRes.data?.base_content_hash as string | null) ?? null;
@@ -278,6 +292,7 @@ export function Clasificacion() {
       // Un vencido se desbloquea corrigiendo la vigencia, no declarándolo revisado: marcar
       // needs_review=false ahí resolvería una revisión que nadie pidió.
       const cf = buildCorrectionFields({
+        applied: appliedCorrection(data, draft),
         blockers: data.blockers,
         confirmReview: task.confirmsReview,
         draft,
@@ -375,8 +390,23 @@ export function Clasificacion() {
 
   const provenance = data?.draft?.field_provenance;
   const task = getReviewTask(data?.blockers ?? [], provenance);
+  const changedFields = vals && data?.draft
+    ? getChangedCorrectionFields(data.existingCorrection, buildCorrectionFields({
+      applied: appliedCorrection(data, data.draft),
+      blockers: data.blockers,
+      confirmReview: task.confirmsReview,
+      draft: data.draft,
+      vals,
+    }))
+    : [];
+  const unclearable = vals && data?.draft ? getUnclearableFields(data.draft, vals) : [];
   const action = vals
-    ? getPrimaryAction(task, vals, labelsForFields([...task.missingFields, "ends_at"]))
+    ? getPrimaryAction(
+      task,
+      vals,
+      labelsForFields([...task.missingFields, ...unclearable, "ends_at"]),
+      { rerunsPipeline: runsFullPipeline(changedFields), unclearable },
+    )
     : null;
   const canSave = !!vals && !!data?.draft && !data.unsupported && !action?.disabledReason;
 
@@ -629,6 +659,8 @@ export function Clasificacion() {
                   <span className="text-stone-500">{action.disabledReason}</span>
                 ) : result?.ok ? (
                   <span className="text-stone-500">{result.msg}</span>
+                ) : action?.notice ? (
+                  <span className="font-medium text-amber-800">{action.notice}</span>
                 ) : null}
               </div>
               <div className="flex items-center gap-2">

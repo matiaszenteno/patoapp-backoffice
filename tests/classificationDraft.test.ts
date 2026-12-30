@@ -5,10 +5,12 @@ import {
   buildCorrectionFields,
   correctionForDraft,
   formFromDraft,
+  getUnclearableFields,
   isCorrectionStale,
+  isSupportedDraftSchema,
   type IngestionDraft,
 } from "../src/lib/classification/draft.ts";
-import { getChangedCorrectionFields } from "../src/lib/correctionReprocess.ts";
+import { getChangedCorrectionFields, runsFullPipeline } from "../src/lib/correctionReprocess.ts";
 
 function makeDraft(overrides: Partial<IngestionDraft> = {}): IngestionDraft {
   return {
@@ -75,6 +77,90 @@ test("persiste sólo el campo que el operador cambió", () => {
   const cf = buildCorrectionFields({ blockers: [], confirmReview: true, draft, vals });
 
   assert.deepEqual(cf, { channel: "online", needs_review: false });
+});
+
+test("un segundo guardado conserva lo corregido antes que el operador no tocó", () => {
+  // El draft ya refleja la corrección anterior de valor (30 -> 40) y la confirmación.
+  const draft = makeDraft({ draft: { ...makeDraft().draft, needs_review: false, value: 40 } });
+  const applied = { needs_review: false, value: 40 };
+  const vals = formFromDraft(draft.draft, applied, null);
+  const save = (edits: Partial<typeof vals>) => buildCorrectionFields({
+    applied,
+    blockers: [],
+    confirmReview: false,
+    draft,
+    vals: { ...vals, ...edits },
+  });
+
+  assert.deepEqual(save({ title: "40% en Nike" }), {
+    needs_review: false,
+    title: "40% en Nike",
+    value: 40,
+  });
+  // Lo que el operador vuelve a cambiar manda sobre lo corregido antes.
+  assert.equal(save({ value: "35" }).value, 35);
+});
+
+test("vaciar un título ya corregido quita la corrección para que vuelva el de la fuente", () => {
+  const draft = makeDraft({ draft: { ...makeDraft().draft, title: "Nike al 20%", value: 40 } });
+  const applied = { title: "Nike al 20%", value: 40 };
+  const cf = buildCorrectionFields({
+    applied,
+    blockers: [],
+    confirmReview: false,
+    draft,
+    vals: { ...formFromDraft(draft.draft, applied, null), title: "" },
+  });
+
+  assert.deepEqual(cf, { value: 40 });
+  assert.equal(runsFullPipeline(getChangedCorrectionFields(applied, cf)), true);
+});
+
+test("una fecha anulada antes sigue anulada al volver a guardar", () => {
+  const draft = makeDraft({ draft: { ...makeDraft().draft, ends_at: null } });
+  const applied = { ends_at: null };
+  const vals = formFromDraft(draft.draft, applied, null);
+  const cf = buildCorrectionFields({ applied, blockers: [], confirmReview: false, draft, vals });
+
+  assert.deepEqual(cf, { ends_at: null });
+});
+
+test("vaciar la imagen se guarda como override a null", () => {
+  const draft = makeDraft();
+  const vals = { ...formFromDraft(draft.draft, null, null), image_url: "" };
+  const cf = buildCorrectionFields({ blockers: [], confirmReview: false, draft, vals });
+
+  assert.deepEqual(cf, { image_url: null });
+});
+
+test("señala los campos vaciados que el pipeline no puede dejar vacíos", () => {
+  const draft = makeDraft();
+  const vals = formFromDraft(draft.draft, null, null);
+
+  assert.deepEqual(getUnclearableFields(draft, vals), []);
+  assert.deepEqual(getUnclearableFields(draft, { ...vals, channel: "", value: "" }), ["channel", "value"]);
+  assert.deepEqual(getUnclearableFields(draft, { ...vals, image_url: "", title: "" }), []);
+  // Un 2x1 no lleva monto: ahí vaciarlo es lo correcto.
+  assert.deepEqual(getUnclearableFields(draft, { ...vals, value: "", value_type: "two_for_one" }), []);
+});
+
+test("confirmar tras un cambio del raw conserva la categoría corregida y nada más", () => {
+  const draft = makeDraft({ draft: { ...makeDraft().draft, category_slug: "moda" } });
+  const applied = correctionForDraft(
+    { category_slug: "moda", value: 40 },
+    "hash-viejo",
+    "2026-07-draft-v1",
+    draft,
+  );
+  const cf = buildCorrectionFields({
+    applied,
+    blockers: ["needs_manual_review"],
+    confirmReview: true,
+    draft,
+    vals: formFromDraft(draft.draft, applied, null),
+  });
+
+  assert.deepEqual(cf, { category_slug: "moda", needs_review: false });
 });
 
 test("mergea las reglas para no borrar llaves que el formulario no expone", () => {
@@ -186,6 +272,43 @@ test("isCorrectionStale marca stale por hash, por schema, y no marca cuando ambo
   assert.equal(isCorrectionStale("hash-actual", "2026-06-draft-v0", draft), true);
   assert.equal(isCorrectionStale("hash-actual", "2026-07-draft-v1", draft), false);
   assert.equal(isCorrectionStale(null, null, draft), false);
+});
+
+test("acepta los schemas v1 y v2 y rechaza uno que este cliente no conoce", () => {
+  assert.equal(isSupportedDraftSchema("2026-07-draft-v1"), true);
+  assert.equal(isSupportedDraftSchema("2026-10-draft-v2"), true);
+  assert.equal(isSupportedDraftSchema("2099-01-draft-v9"), false);
+});
+
+test("sabe si lo que se va a guardar corre el pipeline completo", () => {
+  const draft = makeDraft();
+  const vals = formFromDraft(draft.draft, null, null);
+  const runs = (previous: Record<string, unknown> | null, edits: Partial<typeof vals> = {}) =>
+    runsFullPipeline(getChangedCorrectionFields(previous, buildCorrectionFields({
+      blockers: ["needs_manual_review"],
+      confirmReview: true,
+      draft,
+      vals: { ...vals, ...edits },
+    })));
+
+  assert.equal(runs(null), false);
+  assert.equal(runs(null, { ends_at: "2027-01-31", value: "30" }), false);
+  assert.equal(runs(null, { title: "20% en Nike los jueves" }), true);
+  assert.equal(runs(null, { category_slug: "moda" }), true);
+  // Reescribir el título ya corregido no es un cambio; quitarlo sí.
+  const previous = { needs_review: false, title: "Nike al 20%" };
+  assert.equal(runs(previous, { title: "Nike al 20%" }), false);
+  assert.equal(runs(previous), true);
+});
+
+// Misma regla que correction_staleness.py: v1 sigue siendo legible, así que una corrección
+// hecha contra v1 vale sobre un draft v2 mientras el raw no cambie.
+test("una corrección v1 sigue vigente sobre un draft v2 con el mismo raw", () => {
+  const draft = makeDraft({ schema_version: "2026-10-draft-v2" });
+
+  assert.equal(isCorrectionStale("hash-actual", "2026-07-draft-v1", draft), false);
+  assert.equal(isCorrectionStale("hash-viejo", "2026-07-draft-v1", draft), true);
+  assert.equal(isCorrectionStale("hash-actual", "2026-06-draft-v0", draft), true);
 });
 
 test("lee los días canónicos del draft como etiquetas del formulario", () => {

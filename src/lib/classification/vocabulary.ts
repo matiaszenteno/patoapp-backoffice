@@ -45,19 +45,43 @@ export const BLOCKER_LABELS: Record<string, string> = {
   merchant_name_missing: "Falta el nombre del merchant",
   needs_manual_review: "Requiere revisión humana",
   semantic_vector_missing: "Falta el vector semántico",
+  source_conflict: "La fuente se contradice sobre este beneficio",
+  source_offer_operation_incomplete: "A una oferta de la fuente le falta el canal o la forma de canje",
+  source_offer_unrepresented: "La fuente trae una oferta que el beneficio no representa",
   source_url_missing: "Falta la URL de origen",
   title_missing: "Falta el título",
+  validity_conflict: "La fuente trae fechas de vigencia que se contradicen",
   validity_invalid: "La vigencia tiene una fecha inválida o un rango invertido",
 };
 
 export const REVIEW_REASON_LABELS: Record<string, string> = {
+  invalid_correction: "La corrección guardada tiene un valor que el pipeline no acepta",
   days_ambiguous: "Los días de validez se contradicen en el texto original",
   previously_discarded:
     "Un humano lo descartó o retiró antes y la fuente cambió; confirmá si ahora sí es un beneficio",
   rules_uncertain: "La IA extrajo reglas pero no confía en ellas",
+  source_conflict: BLOCKER_LABELS.source_conflict,
+  source_offer_operation_incomplete: BLOCKER_LABELS.source_offer_operation_incomplete,
+  source_offer_unrepresented: BLOCKER_LABELS.source_offer_unrepresented,
+  stale_correction: "El texto del emisor cambió después de la última corrección humana",
+  validity_conflict: BLOCKER_LABELS.validity_conflict,
   validity_invalid: "La vigencia tiene una fecha inválida o un rango invertido",
   value_ambiguous: "El monto del descuento es ambiguo en el texto original",
 };
+
+/** Razones que `needs_review=false` no limpia. Entre las dos listas espejan
+ *  NON_OVERRIDABLE_REVIEW_REASONS en scrapers/publication_policy.py.
+ *
+ *  Éstas nacen de la evidencia de la fuente: sólo desaparecen cuando el emisor la cambia. */
+export const SOURCE_BLOCKING_REASONS = new Set([
+  "source_conflict",
+  "source_offer_operation_incomplete",
+  "source_offer_unrepresented",
+  "validity_conflict",
+]);
+
+/** Éstas se recalculan sólo si el raw vuelve a pasar por el pipeline completo. */
+export const FULL_PIPELINE_REASONS = new Set(["invalid_correction", "stale_correction"]);
 
 /** Campos del form que el operador debe mirar para resolver cada razón de revisión.
  *  Son los que el pipeline marcó como dudosos: mostrar los ~20 campos obliga al operador

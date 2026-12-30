@@ -42,6 +42,17 @@ export function getChangedCorrectionFields(
   return [...allFields].filter((field) => !sameCorrectionValue(previous?.[field], saved[field]));
 }
 
+/** Campos cuya corrección corre el pipeline completo, que recalcula las razones de revisión.
+ *  El resto va por la vía rápida. Espejo de CORRECTION_INVALIDATION_PLAN en
+ *  scrapers/ingestion/common.py. */
+const FULL_PIPELINE_FIELDS = new Set(["category_slug", "description_raw", "title"]);
+
+/** Recibe lo mismo que se manda a reprocesar (getChangedCorrectionFields): quitar un título
+ *  corregido antes también cuenta como cambio, y reescribir el mismo no. */
+export function runsFullPipeline(changedFields: string[]): boolean {
+  return changedFields.some((field) => FULL_PIPELINE_FIELDS.has(field));
+}
+
 export function getReprocessFailureMessage(
   response: CorrectionReprocessResponse | null,
   fallback: string,

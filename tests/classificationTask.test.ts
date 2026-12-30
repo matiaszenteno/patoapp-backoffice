@@ -139,6 +139,52 @@ test("no deja publicar un vencido sin fecha de término", () => {
   assert.equal(action.disabledReason, "Corregí la fecha de término antes de publicar");
 });
 
+test("un conflicto de la fuente avisa que guardar quizás no publica", () => {
+  // clear_manual_review no limpia estas razones aunque la corrección traiga needs_review=false.
+  for (const reason of [
+    "source_conflict",
+    "source_offer_operation_incomplete",
+    "source_offer_unrepresented",
+    "validity_conflict",
+  ]) {
+    const task = getReviewTask([reason, "needs_manual_review"], { [`needs_review:${reason}`]: { reason } });
+    const action = getPrimaryAction(task, makeVals(), LABELS, { rerunsPipeline: true });
+
+    assert.equal(action.label, "Guardar corrección", reason);
+    assert.match(action.notice ?? "", /Puede seguir en revisión/);
+    assert.equal(action.disabledReason, null);
+  }
+});
+
+test("no deja guardar un campo vaciado que el pipeline conservaría", () => {
+  const task = getReviewTask([], null);
+  const action = getPrimaryAction(task, makeVals({ channel: "" }), LABELS, { unclearable: ["channel"] });
+
+  assert.equal(action.disabledReason, "No se puede dejar vacío: Canal");
+});
+
+test("un vencido con otra razón de revisión conserva la confirmación explícita", () => {
+  const task = getReviewTask(["benefit_expired", "needs_manual_review"], {
+    "needs_review:stale_correction": { reason: "stale_correction" },
+  });
+
+  assert.equal(getPrimaryAction(task, makeVals(), LABELS).needsConfirmation, true);
+});
+
+test("una corrección obsoleta ofrece publicar sólo si la edición corre el pipeline completo", () => {
+  const task = getReviewTask(["needs_manual_review"], {
+    "needs_review:stale_correction": { reason: "stale_correction" },
+  });
+
+  const soloConfirmar = getPrimaryAction(task, makeVals(), LABELS);
+  assert.equal(soloConfirmar.label, "Guardar corrección");
+  assert.match(soloConfirmar.notice ?? "", /título o la categoría/);
+
+  const conTitulo = getPrimaryAction(task, makeVals(), LABELS, { rerunsPipeline: true });
+  assert.equal(conTitulo.label, "Confirmar y publicar");
+  assert.equal(conTitulo.notice, null);
+});
+
 test("no duplica campos cuando dos blockers apuntan al mismo", () => {
   const task = getReviewTask(["description_missing", "ai_description_missing"], null);
   assert.deepEqual(task.missingFields, ["ai_description"]);
