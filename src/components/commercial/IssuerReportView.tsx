@@ -69,7 +69,7 @@ export function IssuerReportView({ report, previous, logoUrl }: {
       </header>
 
       <dl className="grid grid-cols-2 gap-3 md:grid-cols-4 print:grid-cols-4">
-        <Stat label="Personas con el emisor" previous={before?.people} value={metrics.people} />
+        <Stat label="Personas que seleccionaron el emisor" previous={before?.people} value={metrics.people} />
         <Stat label="Descuentos vistos" previous={before?.views} value={metrics.views} />
         <Stat label="Toques en el banner" previous={before?.banner_taps} value={metrics.banner_taps} />
         <Stat label="Cómo llegar" previous={before?.directions} value={metrics.directions} />
@@ -136,7 +136,7 @@ export function IssuerReportView({ report, previous, logoUrl }: {
       )}
 
       <footer className="border-t border-stone-200 pt-3 text-xs text-stone-600">
-        Sólo totales, sin datos de personas. Personas con el emisor: al{" "}
+        Sólo totales, sin datos de personas. Personas que seleccionaron el emisor en la app: al{" "}
         {formatDay(chileToday(new Date(report.generated_at)))}.
         {detailed && metrics.campaigns?.length
           ? " Vieron un descuento y Cómo llegar: personas que lo hicieron en las 24 horas siguientes a abrir la notificación."
