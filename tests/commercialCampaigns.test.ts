@@ -4,6 +4,7 @@ import test from "node:test";
 import {
   campaignState,
   capNotice,
+  interruptedSend,
   type CommercialCampaign,
   monthDays,
   monthLabel,
@@ -82,6 +83,31 @@ test("la confirmación dice a cuántos llega, qué cuesta y si no es el día age
   const credits = sendConfirmation(campaign({ contract_id: null, planned_on: "2027-03-12" }), "Hola", quote, TODAY);
   assert.match(credits, /2 crédito/);
   assert.match(credits, /agendada para el 12-03-2027/);
+});
+
+const counts = (values: object) => ({
+  campaign_id: "p", total: 0, selected: 0, skipped: 0, sending: 0, expo_accepted: 0,
+  receipt_ok: 0, receipt_failed: 0, failed: 0, opened: 0, ...values,
+});
+
+test("un envío fallido a medias no se repite y dice cuántos lo recibieron", () => {
+  const partial = interruptedSend("failed", counts({ expo_accepted: 90, receipt_ok: 8, opened: 2, sending: 3, failed: 5 }));
+  assert.equal(partial.canResend, false);
+  assert.match(partial.text, /100 persona\(s\) y otras 3/);
+  assert.equal(interruptedSend("failed", counts({ sending: 1 })).canResend, false);
+});
+
+test("un envío que no llegó a nadie se puede repetir", () => {
+  assert.equal(interruptedSend("failed", null).canResend, true);
+  assert.equal(interruptedSend("failed", counts({ failed: 4, skipped: 1, selected: 2 })).canResend, true);
+});
+
+test("un envío detenido se continúa, no se reenvía", () => {
+  const stopped = interruptedSend("sending", counts({ expo_accepted: 100, selected: 150 }));
+  assert.deepEqual([stopped.canResend, stopped.canContinue], [false, true]);
+  assert.match(stopped.text, /Faltan 150/);
+  assert.equal(interruptedSend("sending", null).canContinue, true);
+  assert.equal(interruptedSend("sending", counts({ expo_accepted: 9, sending: 1 })).canContinue, false);
 });
 
 test("rechaza una cotización con otra forma", () => {

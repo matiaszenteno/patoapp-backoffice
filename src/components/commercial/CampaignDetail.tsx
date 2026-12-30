@@ -1,17 +1,19 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import {
   CAMPAIGN_STATE_LABELS,
   campaignState,
   type CommercialCampaign,
+  interruptedSend,
+  type InterruptedSend,
   parseQuote,
   pushTextSchema,
   type PushTextValues,
   sendConfirmation,
 } from "../../lib/commercialCampaigns";
 import { formatDay } from "../../lib/commercialContracts";
-import { BODY_MAX, parseDraftRow, parseTestCampaignId, TITLE_MAX } from "../../lib/notificationCampaigns";
+import { BODY_MAX, type CampaignDeliveryCounts, parseDraftRow, parseTestCampaignId, TITLE_MAX } from "../../lib/notificationCampaigns";
 import { sendCampaign } from "../../lib/sendCampaign";
 import { inputCls } from "../../lib/styles";
 import { supabase } from "../../lib/supabase";
@@ -29,13 +31,33 @@ export function CampaignDetail({ campaign, onChanged, onClose, onEdit, today }: 
 }) {
   const push = campaign.notification_campaigns;
   const state = campaignState(campaign, today);
-  const closed = state === "sent" || state === "sending";
+  const interrupted = state === "failed" || state === "sending";
+  const pushId = push?.id;
   const [busy, setBusy] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const { formState: { errors }, handleSubmit, register } = useForm<PushTextValues>({
     resolver: zodResolver(pushTextSchema),
     defaultValues: { title: push?.title ?? "", body: push?.body ?? "" },
   });
+
+  // sent_count no se actualiza si el envío se corta: hay que contar las entregas.
+  const [recovery, setRecovery] = useState<InterruptedSend | null>(null);
+  useEffect(() => {
+    setRecovery(null);
+    if (!pushId || (state !== "failed" && state !== "sending")) return;
+    let active = true;
+    supabase
+      .rpc("admin_notification_campaign_delivery_counts", { campaign_ids: [pushId] })
+      .then(({ data, error }) => {
+        if (!active) return;
+        if (error) setErrorMsg(`No se pudo comprobar quién ya la recibió: ${error.message}`);
+        else setRecovery(interruptedSend(state, (data as CampaignDeliveryCounts[] | null)?.[0] ?? null));
+      });
+    return () => {
+      active = false;
+    };
+  }, [pushId, state, campaign]);
+  const editable = state === "reserved" || state === "late" || (state === "failed" && recovery?.canResend === true);
 
   // Tras cualquier acción se recarga, también si falló: pudo avanzar una parte.
   const run = async (action: () => Promise<string>) => {
@@ -63,7 +85,7 @@ export function CampaignDetail({ campaign, onChanged, onClose, onEdit, today }: 
 
   const deliver = async (pushId: string) => {
     const outcome = await sendCampaign(pushId);
-    if (!outcome.ok) throw new Error(`Quedó aprobada, pero el envío no se completó: ${outcome.message}`);
+    if (!outcome.ok) throw new Error(`El envío no se completó: ${outcome.message}`);
     return `Campaña enviada: ${campaign.name}. ${outcome.message}`;
   };
 
@@ -83,16 +105,21 @@ export function CampaignDetail({ campaign, onChanged, onClose, onEdit, today }: 
   }));
 
   const onSend = handleSubmit(async (values) => {
-    setErrorMsg(null);
-    const { data, error } = await supabase.rpc("admin_issuer_campaign_quote", { issuer_id: campaign.issuer_id });
-    const quote = parseQuote(data);
-    if (error || !quote) {
-      setErrorMsg(`No se pudo calcular a cuántas personas llega: ${error?.message ?? "respuesta inesperada."}`);
-      return;
-    }
-    if (!window.confirm(sendConfirmation(campaign, values.title, quote, today))) return;
     await run(async () => {
       const draft = await prepare(values);
+      // Se confirma con lo que quedó guardado, que es exactamente lo que se envía.
+      const { data, error } = await supabase
+        .from("commercial_campaigns")
+        .select("audience_size, credits")
+        .eq("id", campaign.id)
+        .single();
+      const quote = parseQuote(data);
+      if (error || !quote) {
+        throw new Error(`No se envió: no se pudo leer a cuántas personas llega. ${error?.message ?? ""}`);
+      }
+      if (!window.confirm(sendConfirmation(campaign, values.title, quote, today))) {
+        return "No se envió. El texto quedó guardado.";
+      }
       const { error: approveError } = await supabase.rpc("admin_approve_notification_campaign", {
         campaign_id: draft.id,
         expected_version: draft.version,
@@ -105,6 +132,12 @@ export function CampaignDetail({ campaign, onChanged, onClose, onEdit, today }: 
   const onRetry = () => {
     if (!push) return;
     if (!window.confirm(`Vas a enviar «${push.title}» a ${campaign.audience_size} persona(s). No se puede deshacer. ¿Continuar?`)) return;
+    void run(() => deliver(push.id));
+  };
+
+  const onContinue = () => {
+    if (!push) return;
+    if (!window.confirm(`Vas a continuar el envío de «${push.title}». No se repite a quienes ya la recibieron. ¿Continuar?`)) return;
     void run(() => deliver(push.id));
   };
 
@@ -136,7 +169,13 @@ export function CampaignDetail({ campaign, onChanged, onClose, onEdit, today }: 
 
       {push?.error_message && <p className="text-sm text-red-600">Error del envío: {push.error_message}</p>}
 
-      {closed || state === "approved" ? (
+      {interrupted && (
+        <p className="rounded-md bg-amber-50 p-3 text-sm text-amber-900" role="status">
+          {recovery?.text ?? "Comprobando quién ya la recibió..."}
+        </p>
+      )}
+
+      {!editable ? (
         <div className="rounded-md bg-stone-50 p-4 text-sm">
           <p className="font-semibold text-stone-900">{push?.title}</p>
           <p className="text-stone-700">{push?.body}</p>
@@ -155,7 +194,13 @@ export function CampaignDetail({ campaign, onChanged, onClose, onEdit, today }: 
 
       {errorMsg && <p className="text-sm text-red-600" role="alert">{errorMsg}</p>}
 
-      {!closed && (
+      {recovery?.canContinue && (
+        <button className={`${secondaryCls} self-start`} disabled={busy} onClick={onContinue} type="button">
+          Continuar envío
+        </button>
+      )}
+
+      {(editable || state === "approved") && (
         <div className="flex flex-wrap items-center gap-2">
           {state === "approved" ? (
             <button className={secondaryCls} disabled={busy} onClick={onRetry} type="button">Enviar ahora</button>

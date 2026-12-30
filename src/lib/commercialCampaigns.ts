@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { formatDay } from "./commercialContracts.ts";
-import { BODY_MAX, TITLE_MAX } from "./notificationCampaigns.ts";
+import { acceptedByExpo, BODY_MAX, type CampaignDeliveryCounts, TITLE_MAX } from "./notificationCampaigns.ts";
 
 export type CampaignPush = {
   id: string;
@@ -130,6 +130,42 @@ export function parseQuote(data: unknown): CampaignQuote | null {
   const row = (Array.isArray(data) ? data[0] : data) as Partial<CampaignQuote> | null | undefined;
   if (typeof row?.audience_size !== "number" || typeof row.credits !== "number") return null;
   return { audience_size: row.audience_size, credits: row.credits };
+}
+
+export type InterruptedSend = { text: string; canResend: boolean; canContinue: boolean };
+
+/**
+ * Qué se puede hacer con un envío que falló o quedó a medias. Sin fila de entregas,
+ * `counts` es null. Reenviar crea otra push y repetiría el aviso a quien ya la recibió;
+ * continuar usa la misma, y la base no repite a nadie.
+ */
+export function interruptedSend(status: "failed" | "sending", counts: CampaignDeliveryCounts | null): InterruptedSend {
+  const accepted = counts ? acceptedByExpo(counts) : 0;
+  const uncertain = counts?.sending ?? 0;
+  const pending = counts?.selected ?? 0;
+  const reach = `Ya la recibieron ${accepted} persona(s)${uncertain ? ` y otras ${uncertain} pudieron recibirla` : ""}.`;
+  if (status === "sending") {
+    const canContinue = pending > 0 || !counts;
+    return {
+      text: canContinue
+        ? `${reach} ${counts ? `Faltan ${pending}.` : "Todavía no hay entregas registradas."} Si el envío se detuvo, puedes continuarlo sin repetir a nadie.`
+        : `${reach} No queda nadie por enviar: falta confirmar el resultado.`,
+      canResend: false,
+      canContinue,
+    };
+  }
+  if (accepted + uncertain > 0) {
+    return {
+      text: `El envío falló a medias. ${reach} Para no repetirla, no se vuelve a enviar, y el cupo o los créditos siguen usados.`,
+      canResend: false,
+      canContinue: false,
+    };
+  }
+  return {
+    text: "El envío falló y no hay registro de que alguien la recibiera. Puedes corregirla y enviarla de nuevo.",
+    canResend: true,
+    canContinue: false,
+  };
 }
 
 export function sendConfirmation(
