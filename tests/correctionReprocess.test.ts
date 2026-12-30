@@ -35,6 +35,19 @@ test("selects only values changed by the current save, including removed overrid
   ), ["image_url", "value"]);
 });
 
+test("clearing a date that was never corrected counts as a change", () => {
+  assert.deepEqual(getChangedCorrectionFields(null, { ends_at: null }), ["ends_at"]);
+});
+
+test("saves again a correction that the draft does not reflect yet", () => {
+  const saved = { ends_at: null, needs_review: false };
+  assert.deepEqual(
+    getChangedCorrectionFields(saved, saved, { ends_at: "2026-12-14", needs_review: true }),
+    ["ends_at", "needs_review"],
+  );
+  assert.deepEqual(getChangedCorrectionFields(saved, saved, { ends_at: null, needs_review: false }), []);
+});
+
 test("includes a correlation reference in service errors", () => {
   assert.equal(
     getReprocessFailureMessage({ error: "No se pudo iniciar.", requestId: "req-123" }, "Error genérico"),

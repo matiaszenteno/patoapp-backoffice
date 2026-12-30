@@ -329,6 +329,7 @@ export function Clasificacion() {
       const savedFields = getChangedCorrectionFields(
         data.existingCorrection,
         savedCorrection.corrected_fields as Record<string, unknown>,
+        draft.draft,
       );
       const body = buildCorrectionReprocessBody(rawId, savedFields, row?.processing_status === "published");
       if (!body) {
@@ -397,7 +398,7 @@ export function Clasificacion() {
       confirmReview: task.confirmsReview,
       draft: data.draft,
       vals,
-    }))
+    }), data.draft.draft)
     : [];
   const unclearable = vals && data?.draft ? getUnclearableFields(data.draft, vals) : [];
   const action = vals
