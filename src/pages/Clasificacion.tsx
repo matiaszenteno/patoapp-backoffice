@@ -10,6 +10,7 @@ import {
   correctionForDraft,
   formFromDraft,
   isCorrectionStale,
+  isSupportedDraftSchema,
   type FormState,
   type IngestionDraft,
 } from "../lib/classification/draft";
@@ -51,8 +52,6 @@ type CardData = {
   /** El schema del draft es más nuevo que el que este cliente sabe leer. */
   unsupported: boolean;
 };
-
-const SUPPORTED_DRAFT_SCHEMA = "2026-07-draft-v1";
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -160,7 +159,7 @@ export function Clasificacion() {
       }
 
       const draft = draftRes.data as IngestionDraft | null;
-      const unsupported = !!draft && draft.schema_version !== SUPPORTED_DRAFT_SCHEMA;
+      const unsupported = !!draft && !isSupportedDraftSchema(draft.schema_version);
       const existing = (correctionRes.data?.corrected_fields as Record<string, unknown> | null) ?? null;
       const note = (correctionRes.data?.note as string | null) ?? null;
       const baseContentHash = (correctionRes.data?.base_content_hash as string | null) ?? null;

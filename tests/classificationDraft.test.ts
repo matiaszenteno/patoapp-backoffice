@@ -6,6 +6,7 @@ import {
   correctionForDraft,
   formFromDraft,
   isCorrectionStale,
+  isSupportedDraftSchema,
   type IngestionDraft,
 } from "../src/lib/classification/draft.ts";
 import { getChangedCorrectionFields } from "../src/lib/correctionReprocess.ts";
@@ -186,6 +187,22 @@ test("isCorrectionStale marca stale por hash, por schema, y no marca cuando ambo
   assert.equal(isCorrectionStale("hash-actual", "2026-06-draft-v0", draft), true);
   assert.equal(isCorrectionStale("hash-actual", "2026-07-draft-v1", draft), false);
   assert.equal(isCorrectionStale(null, null, draft), false);
+});
+
+test("acepta los schemas v1 y v2 y rechaza uno que este cliente no conoce", () => {
+  assert.equal(isSupportedDraftSchema("2026-07-draft-v1"), true);
+  assert.equal(isSupportedDraftSchema("2026-10-draft-v2"), true);
+  assert.equal(isSupportedDraftSchema("2099-01-draft-v9"), false);
+});
+
+// Misma regla que correction_staleness.py: v1 sigue siendo legible, así que una corrección
+// hecha contra v1 vale sobre un draft v2 mientras el raw no cambie.
+test("una corrección v1 sigue vigente sobre un draft v2 con el mismo raw", () => {
+  const draft = makeDraft({ schema_version: "2026-10-draft-v2" });
+
+  assert.equal(isCorrectionStale("hash-actual", "2026-07-draft-v1", draft), false);
+  assert.equal(isCorrectionStale("hash-viejo", "2026-07-draft-v1", draft), true);
+  assert.equal(isCorrectionStale("hash-actual", "2026-06-draft-v0", draft), true);
 });
 
 test("lee los días canónicos del draft como etiquetas del formulario", () => {

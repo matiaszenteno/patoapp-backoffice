@@ -42,6 +42,14 @@ export type IngestionDraft = {
   updated_at: string;
 };
 
+/** Versiones del draft que este cliente sabe leer. Espejo de SUPPORTED_DRAFT_SCHEMA_VERSIONS
+ *  en scrapers/contracts.py: v2 sólo retira `search_facts`, que el backoffice nunca leyó. */
+const SUPPORTED_DRAFT_SCHEMAS = new Set(["2026-07-draft-v1", "2026-10-draft-v2"]);
+
+export function isSupportedDraftSchema(schemaVersion: string): boolean {
+  return SUPPORTED_DRAFT_SCHEMAS.has(schemaVersion);
+}
+
 export const DIAS_OPTIONS = [
   "lunes",
   "martes",
@@ -203,6 +211,9 @@ export function formFromDraft(
 
 /** ¿La corrección guardada quedó anclada a un raw o schema que ya cambió?
  *
+ *  Un schema distinto pero todavía soportado no la vuelve stale: es la misma regla que
+ *  aplica el pipeline (scrapers/correction_staleness.py) al reprocesar.
+ *
  *  Única definición de "stale": la UI tiene que avisar exactamente cuando
  *  correctionForDraft recorta. Estuvieron duplicadas y divergieron — la UI sólo miraba
  *  el content hash, así que un bump de schema recortaba la corrección sin avisar. */
@@ -214,7 +225,9 @@ export function isCorrectionStale(
   return (
     baseContentHash !== null && baseContentHash !== draft.source_content_hash
   ) || (
-    baseSchemaVersion !== null && baseSchemaVersion !== draft.schema_version
+    baseSchemaVersion !== null
+    && baseSchemaVersion !== draft.schema_version
+    && !isSupportedDraftSchema(baseSchemaVersion)
   );
 }
 
