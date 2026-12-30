@@ -14,6 +14,7 @@ import { Inicio } from "./pages/Inicio";
 import { Metricas } from "./pages/Metricas";
 import { Logs } from "./pages/Logs";
 import { Notificaciones } from "./pages/Notificaciones";
+import { Campanas } from "./pages/Campanas";
 import { Contratos } from "./pages/Contratos";
 import { SaludBeneficios } from "./pages/SaludBeneficios";
 
@@ -44,6 +45,7 @@ export default function App() {
           <Route path="/logs" element={<Logs />} />
           <Route path="/salud-beneficios" element={<SaludBeneficios />} />
           <Route path="/notificaciones" element={<Notificaciones />} />
+          <Route path="/campanas" element={<Campanas />} />
           <Route path="/contratos" element={<Contratos />} />
           <Route path="/scrapers" element={<Navigate replace to="/operaciones" />} />
           <Route path="/pipeline" element={<Navigate replace to="/operaciones" />} />
