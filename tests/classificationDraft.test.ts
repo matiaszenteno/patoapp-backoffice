@@ -5,6 +5,7 @@ import {
   buildCorrectionFields,
   correctionForDraft,
   formFromDraft,
+  getUnclearableFields,
   isCorrectionStale,
   isSupportedDraftSchema,
   type IngestionDraft,
@@ -98,7 +99,49 @@ test("un segundo guardado conserva lo corregido antes que el operador no tocó",
   });
   // Lo que el operador vuelve a cambiar manda sobre lo corregido antes.
   assert.equal(save({ value: "35" }).value, 35);
-  assert.equal("value" in save({ value: "" }), false);
+});
+
+test("vaciar un título ya corregido quita la corrección para que vuelva el de la fuente", () => {
+  const draft = makeDraft({ draft: { ...makeDraft().draft, title: "Nike al 20%", value: 40 } });
+  const applied = { title: "Nike al 20%", value: 40 };
+  const cf = buildCorrectionFields({
+    applied,
+    blockers: [],
+    confirmReview: false,
+    draft,
+    vals: { ...formFromDraft(draft.draft, applied, null), title: "" },
+  });
+
+  assert.deepEqual(cf, { value: 40 });
+  assert.equal(runsFullPipeline(getChangedCorrectionFields(applied, cf)), true);
+});
+
+test("una fecha anulada antes sigue anulada al volver a guardar", () => {
+  const draft = makeDraft({ draft: { ...makeDraft().draft, ends_at: null } });
+  const applied = { ends_at: null };
+  const vals = formFromDraft(draft.draft, applied, null);
+  const cf = buildCorrectionFields({ applied, blockers: [], confirmReview: false, draft, vals });
+
+  assert.deepEqual(cf, { ends_at: null });
+});
+
+test("vaciar la imagen se guarda como override a null", () => {
+  const draft = makeDraft();
+  const vals = { ...formFromDraft(draft.draft, null, null), image_url: "" };
+  const cf = buildCorrectionFields({ blockers: [], confirmReview: false, draft, vals });
+
+  assert.deepEqual(cf, { image_url: null });
+});
+
+test("señala los campos vaciados que el pipeline no puede dejar vacíos", () => {
+  const draft = makeDraft();
+  const vals = formFromDraft(draft.draft, null, null);
+
+  assert.deepEqual(getUnclearableFields(draft, vals), []);
+  assert.deepEqual(getUnclearableFields(draft, { ...vals, channel: "", value: "" }), ["channel", "value"]);
+  assert.deepEqual(getUnclearableFields(draft, { ...vals, image_url: "", title: "" }), []);
+  // Un 2x1 no lleva monto: ahí vaciarlo es lo correcto.
+  assert.deepEqual(getUnclearableFields(draft, { ...vals, value: "", value_type: "two_for_one" }), []);
 });
 
 test("confirmar tras un cambio del raw conserva la categoría corregida y nada más", () => {

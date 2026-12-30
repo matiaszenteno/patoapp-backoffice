@@ -9,6 +9,7 @@ import {
   buildCorrectionFields,
   correctionForDraft,
   formFromDraft,
+  getUnclearableFields,
   isCorrectionStale,
   isSupportedDraftSchema,
   type FormState,
@@ -398,12 +399,13 @@ export function Clasificacion() {
       vals,
     }))
     : [];
+  const unclearable = vals && data?.draft ? getUnclearableFields(data.draft, vals) : [];
   const action = vals
     ? getPrimaryAction(
       task,
       vals,
-      labelsForFields([...task.missingFields, "ends_at"]),
-      runsFullPipeline(changedFields),
+      labelsForFields([...task.missingFields, ...unclearable, "ends_at"]),
+      { rerunsPipeline: runsFullPipeline(changedFields), unclearable },
     )
     : null;
   const canSave = !!vals && !!data?.draft && !data.unsupported && !action?.disabledReason;

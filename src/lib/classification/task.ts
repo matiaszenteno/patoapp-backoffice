@@ -75,9 +75,19 @@ export function getPrimaryAction(
   task: ReviewTask,
   vals: FormState,
   fieldLabels: Record<string, string>,
-  rerunsPipeline = false,
+  { rerunsPipeline = false, unclearable = [] }: {
+    rerunsPipeline?: boolean;
+    /** Campos vaciados que el pipeline no puede dejar vacíos (getUnclearableFields). */
+    unclearable?: string[];
+  } = {},
 ): PrimaryAction {
-  const action = getPublishAction(task, vals, fieldLabels);
+  const publish = getPublishAction(task, vals, fieldLabels);
+  const action = {
+    ...publish,
+    disabledReason: publish.disabledReason ?? (unclearable.length
+      ? `No se puede dejar vacío: ${unclearable.map((field) => fieldLabels[field] ?? field).join(", ")}`
+      : null),
+  };
 
   if (task.reasons.some((reason) => SOURCE_BLOCKING_REASONS.has(reason))) {
     return {

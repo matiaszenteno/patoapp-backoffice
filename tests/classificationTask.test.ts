@@ -148,12 +148,19 @@ test("un conflicto de la fuente avisa que guardar quizás no publica", () => {
     "validity_conflict",
   ]) {
     const task = getReviewTask([reason, "needs_manual_review"], { [`needs_review:${reason}`]: { reason } });
-    const action = getPrimaryAction(task, makeVals(), LABELS, true);
+    const action = getPrimaryAction(task, makeVals(), LABELS, { rerunsPipeline: true });
 
     assert.equal(action.label, "Guardar corrección", reason);
     assert.match(action.notice ?? "", /Puede seguir en revisión/);
     assert.equal(action.disabledReason, null);
   }
+});
+
+test("no deja guardar un campo vaciado que el pipeline conservaría", () => {
+  const task = getReviewTask([], null);
+  const action = getPrimaryAction(task, makeVals({ channel: "" }), LABELS, { unclearable: ["channel"] });
+
+  assert.equal(action.disabledReason, "No se puede dejar vacío: Canal");
 });
 
 test("un vencido con otra razón de revisión conserva la confirmación explícita", () => {
@@ -169,11 +176,11 @@ test("una corrección obsoleta ofrece publicar sólo si la edición corre el pip
     "needs_review:stale_correction": { reason: "stale_correction" },
   });
 
-  const soloConfirmar = getPrimaryAction(task, makeVals(), LABELS, false);
+  const soloConfirmar = getPrimaryAction(task, makeVals(), LABELS);
   assert.equal(soloConfirmar.label, "Guardar corrección");
   assert.match(soloConfirmar.notice ?? "", /título o la categoría/);
 
-  const conTitulo = getPrimaryAction(task, makeVals(), LABELS, true);
+  const conTitulo = getPrimaryAction(task, makeVals(), LABELS, { rerunsPipeline: true });
   assert.equal(conTitulo.label, "Confirmar y publicar");
   assert.equal(conTitulo.notice, null);
 });
