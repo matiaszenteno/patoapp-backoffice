@@ -78,6 +78,47 @@ test("persiste sólo el campo que el operador cambió", () => {
   assert.deepEqual(cf, { channel: "online", needs_review: false });
 });
 
+test("un segundo guardado conserva lo corregido antes que el operador no tocó", () => {
+  // El draft ya refleja la corrección anterior de valor (30 -> 40) y la confirmación.
+  const draft = makeDraft({ draft: { ...makeDraft().draft, needs_review: false, value: 40 } });
+  const applied = { needs_review: false, value: 40 };
+  const vals = formFromDraft(draft.draft, applied, null);
+  const save = (edits: Partial<typeof vals>) => buildCorrectionFields({
+    applied,
+    blockers: [],
+    confirmReview: false,
+    draft,
+    vals: { ...vals, ...edits },
+  });
+
+  assert.deepEqual(save({ title: "40% en Nike" }), {
+    needs_review: false,
+    title: "40% en Nike",
+    value: 40,
+  });
+  // Lo que el operador vuelve a cambiar manda sobre lo corregido antes.
+  assert.equal(save({ value: "35" }).value, 35);
+});
+
+test("confirmar tras un cambio del raw conserva la categoría corregida y nada más", () => {
+  const draft = makeDraft({ draft: { ...makeDraft().draft, category_slug: "moda" } });
+  const applied = correctionForDraft(
+    { category_slug: "moda", value: 40 },
+    "hash-viejo",
+    "2026-07-draft-v1",
+    draft,
+  );
+  const cf = buildCorrectionFields({
+    applied,
+    blockers: ["needs_manual_review"],
+    confirmReview: true,
+    draft,
+    vals: formFromDraft(draft.draft, applied, null),
+  });
+
+  assert.deepEqual(cf, { category_slug: "moda", needs_review: false });
+});
+
 test("mergea las reglas para no borrar llaves que el formulario no expone", () => {
   const draft = makeDraft({
     draft: {

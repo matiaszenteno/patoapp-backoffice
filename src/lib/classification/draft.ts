@@ -253,11 +253,14 @@ export function correctionForDraft(
  *  en true, lo que dejó la cola congelada: el blocker `needs_manual_review` nunca se resolvía
  *  y el botón Guardar quedaba deshabilitado para siempre. */
 export function buildCorrectionFields({
+  applied = null,
   blockers,
   confirmReview,
   draft,
   vals,
 }: {
+  /** Corrección guardada que sigue vigente para este draft (correctionForDraft). */
+  applied?: Record<string, unknown> | null;
   blockers: string[];
   confirmReview: boolean;
   draft: IngestionDraft;
@@ -332,6 +335,12 @@ export function buildCorrectionFields({
   for (const field of Object.keys(cf)) {
     if (field === "benefit_rules" || field === "redemption_details") continue;
     if (sameCorrectionValue(cf[field], draft.draft[field])) delete cf[field];
+  }
+
+  // El draft ya trae aplicada la corrección anterior, así que lo corregido antes "coincide" con
+  // él. El guardado reemplaza la corrección completa: sin reponerlo, se perdería en silencio.
+  for (const [field, value] of Object.entries(applied ?? {})) {
+    if (!hasOwnValue(cf, field) && sameCorrectionValue(value, draft.draft[field])) cf[field] = value;
   }
 
   return cf;

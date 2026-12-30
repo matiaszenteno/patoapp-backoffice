@@ -56,6 +56,15 @@ type CardData = {
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
+function appliedCorrection(data: CardData, draft: IngestionDraft): Record<string, unknown> | null {
+  return correctionForDraft(
+    data.existingCorrection,
+    data.correctionBaseContentHash,
+    data.correctionBaseSchemaVersion,
+    draft,
+  );
+}
+
 function formatDateTime(value: string | null) {
   if (!value) return "—";
   return new Intl.DateTimeFormat("es-CL", { dateStyle: "short", timeStyle: "short" })
@@ -278,6 +287,7 @@ export function Clasificacion() {
       // Un vencido se desbloquea corrigiendo la vigencia, no declarándolo revisado: marcar
       // needs_review=false ahí resolvería una revisión que nadie pidió.
       const cf = buildCorrectionFields({
+        applied: appliedCorrection(data, draft),
         blockers: data.blockers,
         confirmReview: task.confirmsReview,
         draft,
@@ -377,6 +387,7 @@ export function Clasificacion() {
   const task = getReviewTask(data?.blockers ?? [], provenance);
   const changedFields = vals && data?.draft
     ? getChangedCorrectionFields(data.existingCorrection, buildCorrectionFields({
+      applied: appliedCorrection(data, data.draft),
       blockers: data.blockers,
       confirmReview: task.confirmsReview,
       draft: data.draft,
