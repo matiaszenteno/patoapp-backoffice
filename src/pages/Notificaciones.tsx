@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { supabase } from "../lib/supabase";
 import { getFreshAccessToken } from "../lib/auth";
+import { sendCampaign } from "../lib/sendCampaign";
 import { inputCls, selectCls } from "../lib/styles";
 import { PersonalizedNotifications } from "../components/notifications/PersonalizedNotifications";
 import {
@@ -12,13 +13,11 @@ import {
   type CampaignDeliveryCounts,
   type CampaignDraftRef,
   type CampaignFormValues,
-  type CampaignSendResponse,
   campaignStatusLabel,
   canCancelCampaign,
   createCampaignSchema,
   DEFAULT_SEARCH_MIN_QUERY_LENGTH,
   defaultCampaignValues,
-  describeCampaignSendResult,
   draftRpcParams,
   parseDraftRow,
   parseTestCampaignId,
@@ -436,17 +435,6 @@ function CampaignForm({ onCreated }: { onCreated: () => void }) {
     return draft;
   };
 
-  const invokeSend = async (campaignId: string) => {
-    const token = await getFreshAccessToken();
-    if (!token) throw new Error("no autenticado.");
-    const { data, error } = await supabase.functions.invoke("send-campaign", {
-      body: { campaign_id: campaignId },
-      headers: { Authorization: `Bearer ${token}` },
-    });
-    if (error) throw new Error(error.message);
-    return describeCampaignSendResult(campaignId, data as CampaignSendResponse | null);
-  };
-
   const onTest = handleSubmit(async (values) => {
     setErrorMsg(null);
     setSuccessMsg(null);
@@ -464,7 +452,7 @@ function CampaignForm({ onCreated }: { onCreated: () => void }) {
       });
       const testId = parseTestCampaignId(data);
       if (error || !testId) throw new Error(error?.message ?? "No se pudo crear la prueba.");
-      const outcome = await invokeSend(testId);
+      const outcome = await sendCampaign(testId);
       if (outcome.ok) {
         setSuccessMsg(`Prueba enviada a tu cuenta (versión ${draft.version}). ${outcome.message}`);
       } else {
@@ -509,7 +497,7 @@ function CampaignForm({ onCreated }: { onCreated: () => void }) {
     // con la misma campaña, que send-campaign retoma de forma idempotente.
     draftRef.current = null;
     try {
-      const outcome = await invokeSend(draft.id);
+      const outcome = await sendCampaign(draft.id);
       if (!outcome.ok) {
         setErrorMsg(`Campaña aprobada, pero no se completó el envío: ${outcome.message}`);
       } else {
