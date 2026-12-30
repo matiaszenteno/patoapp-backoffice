@@ -296,7 +296,10 @@ export function buildCorrectionFields({
   if (confirmReview) cf.needs_review = false;
   if (vals.value_type) cf.value_type = vals.value_type;
   const parsedValue = Number(vals.value);
-  if (vals.value.trim() && Number.isFinite(parsedValue)) cf.value = parsedValue;
+  // Un tipo sin monto (2x1, por ejemplo) no guarda valor: el pipeline lo descarta y la corrección
+  // quedaría siempre distinta del draft, reprocesándose en cada guardado.
+  const takesAmount = !vals.value_type || VALUE_TYPES_WITH_AMOUNT.has(vals.value_type);
+  if (takesAmount && vals.value.trim() && Number.isFinite(parsedValue)) cf.value = parsedValue;
   if (vals.redemption_method) cf.redemption_method = vals.redemption_method;
 
   const rd = serializeRedemptionDetails(vals.redemption_method, vals.rd_code, vals.rd_url);

@@ -34,12 +34,21 @@ function sameCorrectionValue(left: unknown, right: unknown): boolean {
   return JSON.stringify(left ?? null) === JSON.stringify(right ?? null);
 }
 
+/** Campos que hay que reprocesar tras guardar: los que cambiaron respecto de la corrección
+ *  anterior, incluida una fecha que pasa de "sin corregir" a vaciada (null), y los ya guardados
+ *  que el draft todavía no refleja porque su reproceso se perdió o falló. */
 export function getChangedCorrectionFields(
   previous: Record<string, unknown> | null,
   saved: Record<string, unknown>,
+  draft: Record<string, unknown> | null = null,
 ): string[] {
-  const allFields = new Set([...Object.keys(previous ?? {}), ...Object.keys(saved)]);
-  return [...allFields].filter((field) => !sameCorrectionValue(previous?.[field], saved[field]));
+  const before = previous ?? {};
+  const allFields = new Set([...Object.keys(before), ...Object.keys(saved)]);
+  return [...allFields].filter((field) =>
+    // Sin normalizar: undefined (sin corregir) y null (vaciado) son distintos.
+    JSON.stringify(before[field]) !== JSON.stringify(saved[field])
+    || (draft !== null && field in saved && !sameCorrectionValue(saved[field], draft[field]))
+  );
 }
 
 /** Campos cuya corrección corre el pipeline completo, que recalcula las razones de revisión.
