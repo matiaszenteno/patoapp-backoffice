@@ -50,7 +50,8 @@ export function Ubicaciones() {
 
   return (
     <div className="h-full overflow-y-auto">
-      <div className="flex max-w-4xl flex-col gap-5 p-6">
+      {/* Deja libre el costado derecho, donde se abre la ventana de Google Maps. */}
+      <div className="flex max-w-4xl min-[1200px]:max-w-[min(56rem,calc(100vw-42.5rem))] flex-col gap-5 p-6">
         <header className="flex flex-wrap items-start justify-between gap-3">
           <div className="max-w-2xl">
             <h1 className="text-lg font-semibold text-stone-900">Ubicaciones</h1>
