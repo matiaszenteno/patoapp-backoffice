@@ -114,16 +114,37 @@ const STREET_WORDS = new Set([
   "avenida", "av", "avda", "calle", "pasaje", "camino", "de", "del", "la", "las", "los", "el", "y",
 ]);
 
+const SIDES = new Set(["norte", "sur", "oriente", "poniente"]);
+const UNIT_WORDS = new Set([
+  "local", "loc", "lc", "piso", "of", "oficina", "depto", "dpto", "departamento", "modulo", "torre", "nivel", "block",
+]);
+const NUMBER_LABELS = new Set(["n", "no", "nro", "num", "numero"]);
+
+/** Palabras de una dirección, con el número y su letra juntos: "155-A" y "155 A" son "155a". */
+function addressTokens(text: string): string[] {
+  return words(text.replace(/(\d)\s*-?\s*([a-z])(?![\p{L}\d])/giu, "$1$2")).filter((word) => !NUMBER_LABELS.has(word));
+}
+
+/** Número de la casa: el primero después de la calle que no sea de un local, piso u oficina. */
+function houseNumberOn(road: string, address: string[]): string | null {
+  const roadWords = words(road).filter((word) => !STREET_WORDS.has(word));
+  // La última palabra distingue la calle: "San Martín" de "San Antonio", y deja pasar
+  // "Av. Kennedy" por "Avenida Presidente Kennedy".
+  let key = roadWords[roadWords.length - 1];
+  if (key && SIDES.has(key) && roadWords.length > 1 && !address.some((word) => SIDES.has(word))) key = roadWords[roadWords.length - 2];
+  const street = key ? address.indexOf(key) : -1;
+  if (street < 0) return null;
+  return address.find((word, i) => i > street && /^\d+[a-z]?$/.test(word) && !UNIT_WORDS.has(address[i - 1])) ?? null;
+}
+
 /** Por qué el punto no corresponde a la dirección, o null si OpenStreetMap lo confirma. */
 export function osmProblem(address: string, merchantName: string, place: OsmPlace): string | null {
   if (place.address?.country_code !== "cl") return "El punto de OpenStreetMap está fuera de Chile.";
 
-  const addressWords = words(address);
-  const houseNumbers = (place.address.house_number ?? "").split(/[;,]/).flatMap((n) => words(n).join("") || []);
-  const road = words(place.address.road ?? "").filter((word) => !STREET_WORDS.has(word));
-  const numberMatches = houseNumbers.some((number) => addressWords.includes(number))
-    && road.some((word) => addressWords.includes(word));
-  if (numberMatches) return null;
+  const number = houseNumberOn(place.address.road ?? "", addressTokens(address));
+  const osmNumbers = addressTokens(place.address.house_number ?? "");
+  // La letra puede faltar en OpenStreetMap, pero no ser otra.
+  if (number && (osmNumbers.includes(number) || osmNumbers.includes(number.replace(/[a-z]$/, "")))) return null;
 
   const merchant = words(merchantName);
   const placeName = words(place.name ?? "");

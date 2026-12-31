@@ -27,7 +27,7 @@ export function Ubicaciones() {
     supabase
       .from("merchant_location_proposals")
       .select(
-        "id, merchant_location_id, address, latitude, longitude, osm_type, osm_id, osm_label, sources, notes, google_check, merchants(name)",
+        "id, merchant_id, merchant_location_id, address, latitude, longitude, osm_type, osm_id, osm_label, sources, notes, google_check, merchants(name)",
         { count: "exact" },
       )
       .eq("status", tab)

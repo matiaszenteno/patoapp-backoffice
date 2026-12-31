@@ -32,6 +32,7 @@ async function fetchTargets(refs: string[]): Promise<Map<string, ProposalTarget>
       .from("merchant_locations")
       .select("id, merchant_id, address, merchants(name)")
       .in("id", locationIds)
+      .in("resolution_status", ["pending", "failed"])
       .is("obsolete_at", null);
     if (error) throw new Error(error.message);
     for (const row of data) {

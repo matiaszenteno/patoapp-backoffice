@@ -49,6 +49,38 @@ test("el número debe ser el mismo, con su cero inicial, y en la misma calle", (
   assert.match(osmProblem("Av. Suecia 0155", "Do", place({ road: "Avenida Suecia" }))!, /no confirma/);
 });
 
+test("no confunde calles parecidas ni números de local", () => {
+  const at = (road: string, house_number: string) => place({ road, house_number });
+  for (const [address, osm] of [
+    ["San Martín 155", at("San Antonio", "155")],
+    ["Presidente Kennedy 5413", at("Avenida Presidente Riesco", "5413")],
+    ["Suecia 200 local 155", at("Avenida Suecia", "155")],
+    ["Suecia local N° 155", at("Avenida Suecia", "155")],
+    ["5 Norte 155", at("5 Oriente", "155")],
+    ["Vicuña Mackenna Oriente 155", at("Avenida Vicuña Mackenna Poniente", "155")],
+    ["Suecia 155-B", at("Avenida Suecia", "155-A")],
+    ["Suecia 155", at("Avenida Suecia", "155-A")],
+  ] as const) {
+    assert.match(osmProblem(address, "Do", osm) ?? "", /no confirma/, address);
+  }
+});
+
+test("reconoce la misma dirección escrita de otra forma", () => {
+  const at = (road: string, house_number: string) => place({ road, house_number });
+  for (const [address, osm] of [
+    ["Suecia 155-A", at("Avenida Suecia", "155-A")],
+    ["Suecia 155 A", at("Avenida Suecia", "155A")],
+    ["Suecia N° 155, local 3", at("Avenida Suecia", "155")],
+    ["Local 3, Suecia 155", at("Avenida Suecia", "155-157")],
+    ["Av. Kennedy 5413", at("Avenida Presidente Kennedy", "5413")],
+    ["Vicuña Mackenna 155", at("Avenida Vicuña Mackenna Poniente", "155")],
+    ["5 Norte 155", at("5 Norte", "155")],
+    ["11 de Septiembre 2155", at("Avenida 11 de Septiembre", "2155")],
+  ] as const) {
+    assert.equal(osmProblem(address, "Do", osm), null, address);
+  }
+});
+
 test("el propio local sirve aunque no tenga número", () => {
   const local = place({ road: "Avenida Kennedy" }, { name: "Café Tamango" });
   assert.equal(osmProblem("Mall Sport, Las Condes", "Tamango", local), null);

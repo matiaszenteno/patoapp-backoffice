@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { MapContainer, Marker, TileLayer } from "react-leaflet";
 
 import { googleMapsUrl } from "../../lib/locationProposals";
@@ -6,6 +6,7 @@ import { supabase } from "../../lib/supabase";
 
 export type Proposal = {
   id: string;
+  merchant_id: string;
   merchant_location_id: string | null;
   address: string;
   latitude: number;
@@ -29,8 +30,34 @@ export function ProposalCard({ proposal, onResolved }: { proposal: Proposal; onR
   const [checked, setChecked] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [nearby, setNearby] = useState<string | null>(null);
+  const { merchant_id, latitude, longitude } = proposal;
   const name = proposal.merchants?.name ?? "Comercio";
   const position: [number, number] = [proposal.latitude, proposal.longitude];
+
+  // Aquí no se fusionan alias como en la ruta de Google: se avisa si el comercio ya tiene
+  // un punto a unos 50 metros.
+  useEffect(() => {
+    let cancelled = false;
+    supabase
+      .from("merchant_locations")
+      .select("address, label")
+      .eq("merchant_id", merchant_id)
+      .is("obsolete_at", null)
+      .gte("latitude", latitude - 0.0005)
+      .lte("latitude", latitude + 0.0005)
+      .gte("longitude", longitude - 0.0005)
+      .lte("longitude", longitude + 0.0005)
+      .limit(1)
+      .then(({ data, error: nearbyError }) => {
+        if (cancelled) return;
+        if (nearbyError) setNearby("No se pudo comprobar si el comercio ya tiene un punto cerca.");
+        else if (data.length > 0) {
+          setNearby(`El comercio ya tiene un punto muy cerca: ${data[0].address ?? data[0].label ?? "sin dirección"}. Puede ser el mismo local.`);
+        }
+      });
+    return () => { cancelled = true; };
+  }, [merchant_id, latitude, longitude]);
 
   const decide = async (decision: Decision) => {
     setSaving(true);
@@ -70,6 +97,9 @@ export function ProposalCard({ proposal, onResolved }: { proposal: Proposal; onR
         </p>
         {proposal.notes && (
           <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">{proposal.notes}</p>
+        )}
+        {nearby && (
+          <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">{nearby}</p>
         )}
         {proposal.google_check && (
           <p className="text-sm text-stone-700">
