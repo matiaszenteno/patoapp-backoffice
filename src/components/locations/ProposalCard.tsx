@@ -1,0 +1,149 @@
+import { useState } from "react";
+import { MapContainer, Marker, TileLayer } from "react-leaflet";
+
+import { googleMapsUrl } from "../../lib/locationProposals";
+import { supabase } from "../../lib/supabase";
+
+export type Proposal = {
+  id: string;
+  merchant_location_id: string | null;
+  address: string;
+  latitude: number;
+  longitude: number;
+  osm_type: string;
+  osm_id: number;
+  osm_label: string | null;
+  sources: string[];
+  notes: string | null;
+  google_check: "match" | "mismatch" | "not_found" | null;
+  merchants: { name: string } | null;
+};
+
+type Decision = "match" | "mismatch" | "not_found" | "discard";
+
+const secondaryCls =
+  "rounded-md border border-stone-300 bg-white px-3 py-1.5 text-sm font-medium text-stone-700 hover:bg-stone-100 disabled:opacity-50";
+const linkCls = "text-sm font-medium text-stone-800 underline hover:text-stone-600";
+
+export function ProposalCard({ proposal, onResolved }: { proposal: Proposal; onResolved: (message: string) => void }) {
+  const [checked, setChecked] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const name = proposal.merchants?.name ?? "Comercio";
+  const position: [number, number] = [proposal.latitude, proposal.longitude];
+
+  const decide = async (decision: Decision) => {
+    setSaving(true);
+    setError(null);
+    const { error: rpcError } = await supabase.rpc("review_merchant_location_proposal", {
+      p_decision: decision,
+      p_proposal_id: proposal.id,
+    });
+    setSaving(false);
+    if (rpcError) {
+      setError(rpcError.message);
+      return;
+    }
+    onResolved(
+      decision === "match"
+        ? `${name}: ubicación publicada.`
+        : decision === "discard"
+        ? `${name}: propuesta descartada.`
+        : `${name}: no se publicó y quedó en Con diferencias.`,
+    );
+  };
+
+  return (
+    <article className="grid gap-4 rounded-lg border border-stone-200 bg-white p-4 lg:grid-cols-2">
+      <div className="flex min-w-0 flex-col gap-3">
+        <div>
+          <h2 className="font-semibold text-stone-900">{name}</h2>
+          <p className="text-sm text-stone-700">{proposal.address}</p>
+          <p className="text-xs text-stone-500">
+            {proposal.merchant_location_id
+              ? "Dirección entregada por el emisor, sin punto en el mapa."
+              : "Dirección encontrada por el agente. El comercio no tenía ninguna."}
+          </p>
+        </div>
+        <p className="text-sm text-stone-700">
+          <span className="font-medium">OpenStreetMap:</span> {proposal.osm_label}
+        </p>
+        {proposal.notes && (
+          <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">{proposal.notes}</p>
+        )}
+        {proposal.google_check && (
+          <p className="text-sm text-stone-700">
+            Última revisión: {proposal.google_check === "mismatch" ? "no coincide" : "no aparece"} en Google Maps.
+          </p>
+        )}
+        <div className="flex flex-wrap gap-x-4 gap-y-1">
+          <a
+            className={linkCls}
+            href={`https://www.openstreetmap.org/${proposal.osm_type}/${proposal.osm_id}`}
+            rel="noreferrer"
+            target="_blank"
+          >
+            Ver en OpenStreetMap
+          </a>
+          {proposal.sources.filter((url) => /^https?:\/\//i.test(url)).map((url, index) => (
+            <a className={linkCls} href={url} key={url} rel="noreferrer" target="_blank" title={url}>
+              Fuente {index + 1}
+            </a>
+          ))}
+        </div>
+
+        <div className="mt-auto flex flex-col gap-2 border-t border-stone-100 pt-3">
+          <a
+            className="self-start rounded-md border border-stone-300 bg-white px-3 py-1.5 text-sm font-medium text-stone-700 hover:bg-stone-100"
+            href={googleMapsUrl(name, proposal.address)}
+            onClick={() => setChecked(true)}
+            rel="noreferrer"
+            target="_blank"
+          >
+            Abrir en Google Maps
+          </a>
+          <p className="text-xs text-stone-500">
+            {checked
+              ? "¿El local aparece en el mismo lugar que en este mapa?"
+              : "Ábrelo para comparar. Sólo se guarda tu respuesta, nada de Google."}
+          </p>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              className="rounded-md bg-stone-900 px-3 py-1.5 text-sm font-semibold text-white hover:bg-stone-800 disabled:opacity-50"
+              disabled={!checked || saving}
+              onClick={() => decide("match")}
+              type="button"
+            >
+              Coincide, publicar
+            </button>
+            <button className={secondaryCls} disabled={!checked || saving} onClick={() => decide("mismatch")} type="button">
+              No coincide
+            </button>
+            <button className={secondaryCls} disabled={!checked || saving} onClick={() => decide("not_found")} type="button">
+              No aparece
+            </button>
+            <button
+              className="px-2 text-sm text-stone-500 hover:text-stone-800 disabled:opacity-50"
+              disabled={saving}
+              onClick={() => decide("discard")}
+              type="button"
+            >
+              Descartar
+            </button>
+          </div>
+          {error && <p className="text-sm text-red-700" role="alert">{error}</p>}
+        </div>
+      </div>
+
+      <div className="isolate h-72 overflow-hidden rounded-lg lg:h-full lg:min-h-72">
+        <MapContainer center={position} scrollWheelZoom={false} style={{ height: "100%", width: "100%" }} zoom={17}>
+          <TileLayer
+            attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+            url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+          />
+          <Marker position={position} />
+        </MapContainer>
+      </div>
+    </article>
+  );
+}

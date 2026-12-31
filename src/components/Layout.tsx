@@ -25,6 +25,11 @@ const StoreIcon = ({ className }: IconProps) => (
     <path d="M4 9 5 4h14l1 5a3 3 0 0 1-6 0 3 3 0 0 1-6 0 3 3 0 0 1-3 0Z" /><path d="M5 10v10h14V10" />
   </svg>
 );
+const PinIcon = ({ className }: IconProps) => (
+  <svg className={className} fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24">
+    <path d="M12 21s7-6.2 7-11a7 7 0 1 0-14 0c0 4.8 7 11 7 11Z" /><circle cx="12" cy="10" r="2.5" />
+  </svg>
+);
 const CogIcon = ({ className }: IconProps) => (
   <svg className={className} fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24">
     <circle cx="12" cy="12" r="3" /><path d="M12 2v3m0 14v3M2 12h3m14 0h3M4.9 4.9l2.1 2.1m10 10 2.1 2.1m0-14.2-2.1 2.1m-10 10L4.9 19.1" />
@@ -66,6 +71,7 @@ const NAV_ITEMS = [
   { to: "/clasificacion", label: "Clasificación", icon: TagIcon },
   { to: "/benefits", label: "Beneficios", icon: GiftIcon },
   { to: "/merchants", label: "Merchants", icon: StoreIcon },
+  { to: "/ubicaciones", label: "Ubicaciones", icon: PinIcon },
   { to: "/operaciones", label: "Operaciones", icon: CogIcon },
   { to: "/feedback", label: "Feedback", icon: ChatIcon },
   { to: "/app-feedback", label: "Feedback app", icon: InboxIcon },
