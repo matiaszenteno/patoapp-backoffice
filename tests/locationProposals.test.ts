@@ -58,6 +58,10 @@ test("no confunde calles parecidas ni números de local", () => {
     ["Suecia local N° 155", at("Avenida Suecia", "155")],
     ["5 Norte 155", at("5 Oriente", "155")],
     ["Vicuña Mackenna Oriente 155", at("Avenida Vicuña Mackenna Poniente", "155")],
+    ["1 Norte 155, Viña del Mar", at("2 Norte", "155")],
+    ["Uno Sur N° 1468, Talca", at("2 Sur", "1468")],
+    ["7 Oriente 1440, Talca", at("7½ Oriente", "1440")],
+    ["13 Norte 853, esquina 2 Oriente", at("2 Oriente", "13")],
     ["Suecia 155-B", at("Avenida Suecia", "155-A")],
     ["Suecia 155", at("Avenida Suecia", "155-A")],
   ] as const) {
@@ -75,6 +79,12 @@ test("reconoce la misma dirección escrita de otra forma", () => {
     ["Av. Kennedy 5413", at("Avenida Presidente Kennedy", "5413")],
     ["Vicuña Mackenna 155", at("Avenida Vicuña Mackenna Poniente", "155")],
     ["5 Norte 155", at("5 Norte", "155")],
+    ["Uno Sur N° 1468, Talca", at("1 Sur", "1468")],
+    ["CALLE 14 NORTE N880 LOCAL 05", at("14 Norte", "880")],
+    ["7 1/2 Oriente 1440", at("7½ Oriente", "1440")],
+    ["Boulevard Marina Arauco, 13 Norte 853, esquina 2 Oriente", at("13 Norte", "853")],
+    ["4 Nte. 1610, Talca", at("4 Norte", "1610")],
+    ["Calle 1 N° 155", at("Calle 1", "155")],
     ["11 de Septiembre 2155", at("Avenida 11 de Septiembre", "2155")],
   ] as const) {
     assert.equal(osmProblem(address, "Do", osm), null, address);

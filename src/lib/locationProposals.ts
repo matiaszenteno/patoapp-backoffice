@@ -119,20 +119,37 @@ const UNIT_WORDS = new Set([
   "local", "loc", "lc", "piso", "of", "oficina", "depto", "dpto", "departamento", "modulo", "torre", "nivel", "block",
 ]);
 const NUMBER_LABELS = new Set(["n", "no", "nro", "num", "numero"]);
+// En Viña del Mar y Talca los emisores escriben "Uno Sur" y OpenStreetMap "1 Sur".
+const ALIASES: Record<string, string> = {
+  uno: "1", dos: "2", tres: "3", cuatro: "4", cinco: "5", seis: "6", siete: "7", ocho: "8", nueve: "9", diez: "10",
+  once: "11", doce: "12", trece: "13", catorce: "14", quince: "15",
+  nte: "norte", ote: "oriente", pte: "poniente",
+};
 
-/** Palabras de una dirección, con el número y su letra juntos: "155-A" y "155 A" son "155a". */
+/** Palabras distintivas de una dirección. "155-A" y "155 A" son "155a", "N880" es "880" y
+ *  "7½" no es "7". */
 function addressTokens(text: string): string[] {
-  return words(text.replace(/(\d)\s*-?\s*([a-z])(?![\p{L}\d])/giu, "$1$2")).filter((word) => !NUMBER_LABELS.has(word));
+  const joined = text
+    .replace(/\s*½|\s+1\/2(?!\d)/g, "medio")
+    .replace(/(\d)\s*-?\s*([a-z])(?![\p{L}\d°º])/giu, "$1$2");
+  return words(joined)
+    .map((word) => ALIASES[word] ?? word.replace(/^n(?=\d)/, ""))
+    .filter((word) => !NUMBER_LABELS.has(word) && !STREET_WORDS.has(word));
 }
 
 /** Número de la casa: el primero después de la calle que no sea de un local, piso u oficina. */
 function houseNumberOn(road: string, address: string[]): string | null {
-  const roadWords = words(road).filter((word) => !STREET_WORDS.has(word));
+  const roadWords = addressTokens(road);
   // La última palabra distingue la calle: "San Martín" de "San Antonio", y deja pasar
   // "Av. Kennedy" por "Avenida Presidente Kennedy".
-  let key = roadWords[roadWords.length - 1];
-  if (key && SIDES.has(key) && roadWords.length > 1 && !address.some((word) => SIDES.has(word))) key = roadWords[roadWords.length - 2];
-  const street = key ? address.indexOf(key) : -1;
+  if (roadWords.length > 1 && SIDES.has(roadWords[roadWords.length - 1]) && !address.some((word) => SIDES.has(word))) {
+    roadWords.pop();
+  }
+  const key = roadWords[roadWords.length - 1];
+  const previous = roadWords[roadWords.length - 2];
+  // "Norte" solo no distingue "1 Norte" de "2 Norte": ahí también cuenta la palabra anterior.
+  const needsPrevious = previous && (SIDES.has(key) || /^\d/.test(previous));
+  const street = address.findIndex((word, i) => word === key && (!needsPrevious || address[i - 1] === previous));
   if (street < 0) return null;
   return address.find((word, i) => i > street && /^\d+[a-z]?$/.test(word) && !UNIT_WORDS.has(address[i - 1])) ?? null;
 }
