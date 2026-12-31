@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { MapContainer, Marker, TileLayer } from "react-leaflet";
 
 import { googleMapsUrl } from "../../lib/locationProposals";
@@ -25,6 +25,52 @@ type Decision = "match" | "mismatch" | "not_found" | "discard";
 const secondaryCls =
   "rounded-md border border-stone-300 bg-white px-3 py-1.5 text-sm font-medium text-stone-700 hover:bg-stone-100 disabled:opacity-50";
 const linkCls = "text-sm font-medium text-stone-800 underline hover:text-stone-600";
+
+/** Abre Google Maps en una ventana al costado derecho, para verla junto al mapa de la tarjeta.
+ *  No se incrusta: sus condiciones (3.2.3 e) no permiten mostrarlo junto a otro mapa. Si el
+ *  navegador bloquea la ventana, el enlace sigue su curso y abre una pestaña. */
+function openBeside(event: MouseEvent<HTMLAnchorElement>) {
+  const { availWidth, availHeight } = window.screen;
+  const width = Math.round(Math.min(640, availWidth * 0.4));
+  // Con nombre, la siguiente propuesta reutiliza la misma ventana.
+  const beside = window.open(
+    event.currentTarget.href,
+    "patoapp-google-maps",
+    `popup,width=${width},height=${availHeight},left=${availWidth - width},top=0`,
+  );
+  if (!beside) return;
+  event.preventDefault();
+  beside.focus();
+}
+
+/** El mapa se carga al llegar a la tarjeta: OpenStreetMap pide no descargar lo que nadie mira. */
+function PointMap({ position }: { position: [number, number] }) {
+  const box = useRef<HTMLDivElement>(null);
+  const [visible, setVisible] = useState(false);
+  useEffect(() => {
+    const observer = new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting) return;
+      setVisible(true);
+      observer.disconnect();
+    });
+    if (box.current) observer.observe(box.current);
+    return () => observer.disconnect();
+  }, []);
+
+  return (
+    <div className="isolate h-64 overflow-hidden rounded-lg bg-stone-100" ref={box}>
+      {visible && (
+        <MapContainer center={position} scrollWheelZoom={false} style={{ height: "100%", width: "100%" }} zoom={17}>
+          <TileLayer
+            attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+            url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
+          />
+          <Marker position={position} />
+        </MapContainer>
+      )}
+    </div>
+  );
+}
 
 export function ProposalCard({ proposal, onResolved }: { proposal: Proposal; onResolved: (message: string) => void }) {
   const [checked, setChecked] = useState(false);
@@ -81,7 +127,8 @@ export function ProposalCard({ proposal, onResolved }: { proposal: Proposal; onR
   };
 
   return (
-    <article className="grid gap-4 rounded-lg border border-stone-200 bg-white p-4 lg:grid-cols-2">
+    <article className="grid gap-4 rounded-lg border border-stone-200 bg-white p-4 md:grid-cols-[18rem_minmax(0,1fr)]">
+      <PointMap position={position} />
       <div className="flex min-w-0 flex-col gap-3">
         <div>
           <h2 className="font-semibold text-stone-900">{name}</h2>
@@ -122,15 +169,18 @@ export function ProposalCard({ proposal, onResolved }: { proposal: Proposal; onR
           ))}
         </div>
 
-        <div className="mt-auto flex flex-col gap-2 border-t border-stone-100 pt-3">
+        <div className="flex flex-col gap-2 border-t border-stone-100 pt-3">
           <a
             className="self-start rounded-md border border-stone-300 bg-white px-3 py-1.5 text-sm font-medium text-stone-700 hover:bg-stone-100"
             href={googleMapsUrl(name, proposal.address)}
-            onClick={() => setChecked(true)}
+            onClick={(event) => {
+              setChecked(true);
+              openBeside(event);
+            }}
             rel="noreferrer"
             target="_blank"
           >
-            Abrir en Google Maps
+            Comparar en Google Maps
           </a>
           <p className="text-xs text-stone-500">
             {checked
@@ -163,16 +213,6 @@ export function ProposalCard({ proposal, onResolved }: { proposal: Proposal; onR
           </div>
           {error && <p className="text-sm text-red-700" role="alert">{error}</p>}
         </div>
-      </div>
-
-      <div className="isolate h-72 overflow-hidden rounded-lg lg:h-full lg:min-h-72">
-        <MapContainer center={position} scrollWheelZoom={false} style={{ height: "100%", width: "100%" }} zoom={17}>
-          <TileLayer
-            attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
-            url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-          />
-          <Marker position={position} />
-        </MapContainer>
       </div>
     </article>
   );
