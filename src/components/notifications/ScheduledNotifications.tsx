@@ -6,6 +6,7 @@ import {
   formatChile,
   formFromSchedule,
   MAX_SIGNAL_AGE_DAYS,
+  MIN_SIGNAL_AGE_DAYS,
   MAX_TARGET_USERS,
   OCCURRENCE_COLUMNS,
   type Occurrence,
@@ -359,7 +360,7 @@ export function ScheduledNotifications({ onOpenRequest }: { onOpenRequest: (requ
           <Field hint="Desde 20 personas: más con el mismo beneficio es un envío masivo." label="Máx. % mismo beneficio">
             <input className={inputCls} inputMode="numeric" onChange={(e) => setForm({ ...form, max_same_benefit_percent: e.target.value })} value={form.max_same_benefit_percent} />
           </Field>
-          <Field hint={`Hasta ${MAX_SIGNAL_AGE_DAYS}. Si son más viejas, se piden de nuevo antes de la hora.`} label="Señales (días)">
+          <Field hint={`Entre ${MIN_SIGNAL_AGE_DAYS} y ${MAX_SIGNAL_AGE_DAYS}. Si son más viejas, se piden de nuevo antes de la hora.`} label="Señales (días)">
             <input className={inputCls} inputMode="numeric" onChange={(e) => setForm({ ...form, max_signal_age_days: e.target.value })} value={form.max_signal_age_days} />
           </Field>
           {form.review_mode === "review_before" ? (

@@ -10,6 +10,7 @@ import {
   campaignScheduleError,
   chileWallTimeToDate,
   formatChile,
+  missedScheduledTime,
   TIME_SLOTS,
 } from "../lib/notificationSchedules";
 import {
@@ -135,7 +136,13 @@ function CampaignsList({
                   </span>
                 ) : null}
                 {c.status === "pending" && c.scheduled_at ? (
-                  <p className="mt-1 text-xs font-normal text-sky-700">Programada para {formatChile(c.scheduled_at)}</p>
+                  missedScheduledTime(c.scheduled_at, new Date()) ? (
+                    <p className="mt-1 text-xs font-normal text-red-600">
+                      No salió a su hora ({formatChile(c.scheduled_at)}). Cancélala y crea una nueva para enviarla.
+                    </p>
+                  ) : (
+                    <p className="mt-1 text-xs font-normal text-sky-700">Programada para {formatChile(c.scheduled_at)}</p>
+                  )
                 ) : null}
                 {c.error_message ? <p className="mt-1 text-xs font-normal text-red-600">{c.error_message}</p> : null}
               </td>

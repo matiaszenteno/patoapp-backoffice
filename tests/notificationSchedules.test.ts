@@ -9,6 +9,7 @@ import {
   describeSchedule,
   describeWeekdays,
   formFromSchedule,
+  missedScheduledTime,
   overlappingDays,
   type Schedule,
   scheduleFormErrors,
@@ -87,11 +88,11 @@ test("editar conserva las fechas de la regla, que el formulario no muestra", () 
   assert.equal(params.ends_on, "2027-02-28");
 });
 
-test("las señales aceptan entre 1 y 30 días, lo que se conservan", () => {
-  for (const days of ["1", "30"]) assert.deepEqual(scheduleFormErrors({ ...VALID, max_signal_age_days: days }), []);
-  for (const days of ["0", "31", "90", ""]) {
+test("las señales aceptan entre 2 y 30 días", () => {
+  for (const days of ["2", "30"]) assert.deepEqual(scheduleFormErrors({ ...VALID, max_signal_age_days: days }), []);
+  for (const days of ["0", "1", "31", "90", ""]) {
     assert.deepEqual(scheduleFormErrors({ ...VALID, max_signal_age_days: days }), [
-      "La antigüedad de las señales debe estar entre 1 y 30 días.",
+      "La antigüedad de las señales debe estar entre 2 y 30 días.",
     ]);
   }
 });
@@ -194,4 +195,11 @@ test("programar una campaña aplica las mismas reglas que la RPC", () => {
     "La hora programada no puede estar a más de 60 días.",
   );
   assert.equal(campaignScheduleError(null, now), "Esa hora no existe en Chile ese día.");
+});
+
+test("una campaña aprobada pierde su hora 30 minutos después", () => {
+  const at = "2027-01-04T15:30:00.000Z";
+  assert.equal(missedScheduledTime(at, new Date("2027-01-04T15:00:00Z")), false);
+  assert.equal(missedScheduledTime(at, new Date("2027-01-04T16:00:00Z")), false);
+  assert.equal(missedScheduledTime(at, new Date("2027-01-04T16:00:01Z")), true);
 });

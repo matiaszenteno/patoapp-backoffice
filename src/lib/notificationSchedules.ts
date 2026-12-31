@@ -75,6 +75,8 @@ export const OCCURRENCE_COLUMNS =
 export const MAX_TARGET_USERS = 100;
 /** Las señales de uso se guardan 30 días: una regla no puede aceptar más viejas. */
 export const MAX_SIGNAL_AGE_DAYS = 30;
+/** Se importan días UTC completos: con 1 día, una regla de la noche nunca saldría. */
+export const MIN_SIGNAL_AGE_DAYS = 2;
 export const CHILE_TZ = "America/Santiago";
 
 /** ISO: 1 = lunes. */
@@ -152,8 +154,8 @@ export function scheduleFormErrors(form: ScheduleForm): string[] {
     errors.push("El máximo con el mismo beneficio debe estar entre 1% y 100%.");
   }
   const age = integer(form.max_signal_age_days);
-  if (age === null || age < 1 || age > MAX_SIGNAL_AGE_DAYS) {
-    errors.push(`La antigüedad de las señales debe estar entre 1 y ${MAX_SIGNAL_AGE_DAYS} días.`);
+  if (age === null || age < MIN_SIGNAL_AGE_DAYS || age > MAX_SIGNAL_AGE_DAYS) {
+    errors.push(`La antigüedad de las señales debe estar entre ${MIN_SIGNAL_AGE_DAYS} y ${MAX_SIGNAL_AGE_DAYS} días.`);
   }
   if (form.review_mode === "review_before") {
     const lead = integer(form.review_lead_minutes);
@@ -328,4 +330,10 @@ export function campaignScheduleError(scheduledAt: Date | null, now: Date): stri
   const minutes = hour * 60 + minute;
   if (minutes < 9 * 60 || minutes > 21 * 60) return "La hora programada debe estar entre las 09:00 y las 21:00 de Chile.";
   return null;
+}
+
+/** Una campaña aprobada que no salió en los 30 minutos siguientes a su hora ya no
+ * sale sola: send-campaign la rechaza y el programador la marca como no disparada. */
+export function missedScheduledTime(scheduledAt: string, now: Date): boolean {
+  return now.getTime() > new Date(scheduledAt).getTime() + 30 * 60_000;
 }
