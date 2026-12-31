@@ -7,6 +7,7 @@ import {
   locationLabel,
   nearbyCount,
   reasonLabel,
+  ruleWarning,
   sendBlocker,
   skippedCount,
   waitsForSchedule,
@@ -58,6 +59,17 @@ test("delivery result reads like a sentence", () => {
     "3 aceptadas por Expo, 1 fallidas, 2 omitidas al enviar, 1 sin confirmar.",
   );
   assert.equal(describeDelivery(null), "Sin resultado de envío.");
+});
+
+test("a rule preview says which limits it breaks while it can still be approved", () => {
+  const summary = { selected: 3, rule_warnings: ["3 destinatarios no alcanzan el mínimo de 5", "no hay señales importadas"] };
+  assert.equal(
+    ruleWarning({ status: "ready", summary }),
+    "No cumple los límites de su regla: 3 destinatarios no alcanzan el mínimo de 5; no hay señales importadas. Revísala bien antes de aprobarla.",
+  );
+  assert.equal(ruleWarning({ status: "sent", summary }), null);
+  assert.equal(ruleWarning({ status: "ready", summary: { selected: 3 } }), null);
+  assert.equal(ruleWarning({ status: "ready", summary: null }), null);
 });
 
 test("only an approved preview of a rule waits for its time", () => {

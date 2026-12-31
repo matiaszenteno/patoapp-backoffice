@@ -10,6 +10,7 @@ import {
   POLL_INTERVAL_MS,
   reasonLabel,
   requestStatusLabel,
+  ruleWarning,
   sendBlocker,
   skippedCount,
   waitsForSchedule,
@@ -410,6 +411,9 @@ export function PersonalizedNotifications({ initialRequestId = null }: { initial
             <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
               Programada y retenida. {active.held_reason} Puedes enviarla a mano hoy si el plan se ve bien.
             </p>
+          ) : null}
+          {ruleWarning(active) ? (
+            <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">{ruleWarning(active)}</p>
           ) : null}
           {infoMsg && active.status === "approved" ? (
             <p className="rounded-md border border-sky-200 bg-sky-50 px-3 py-2 text-sm text-sky-800">{infoMsg}</p>

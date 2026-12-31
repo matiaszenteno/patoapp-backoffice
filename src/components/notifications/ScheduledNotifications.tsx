@@ -198,7 +198,7 @@ export function ScheduledNotifications({ onOpenRequest }: { onOpenRequest: (requ
     const next = !enabled;
     const message = next
       ? "¿Encender las notificaciones programadas? Las reglas activas y las campañas con hora empezarán a salir."
-      : "¿Apagar todas las notificaciones programadas? Nada saldrá hasta encenderlas; lo que pase su hora mientras tanto no sale después.";
+      : "¿Apagar todas las notificaciones programadas? Nada saldrá hasta encenderlas, tampoco lo que ya esté en cola; lo que pase su hora mientras tanto no sale después. Un envío que ya empezó no se interrumpe.";
     if (!window.confirm(message)) return;
     void run(async () => {
       const { error } = await supabase.rpc("admin_set_notification_scheduler_enabled", { enabled: next });
