@@ -28,23 +28,26 @@ const linkCls = "text-sm font-medium text-stone-800 underline hover:text-stone-6
 
 /** Abre Google Maps en una ventana a la derecha de la tarjeta, sin tapar su mapa ni sus botones.
  *  No se incrusta: sus condiciones (3.2.3 e) no permiten mostrarlo junto a otro mapa. Si el
- *  navegador bloquea la ventana, el enlace sigue su curso y abre una pestaña. */
+ *  navegador bloquea la ventana, el enlace sigue su curso y abre una pestaña. Cada propuesta
+ *  abre otra: Google aísla la suya (Cross-Origin-Opener-Policy) y no se puede reutilizar. */
 function openBeside(event: MouseEvent<HTMLAnchorElement>) {
-  // availLeft: en un segundo monitor, la ventana queda en el mismo que el backoffice.
-  const { availWidth, availHeight, availLeft = 0 } = window.screen as Screen & { availLeft?: number };
+  // availLeft y availTop: con dos monitores, la ventana queda en el mismo que el backoffice.
+  const { availWidth, availHeight, availLeft = 0, availTop = 0 } = window.screen as Screen & {
+    availLeft?: number;
+    availTop?: number;
+  };
   const zoom = window.outerWidth / window.innerWidth;
   const cardEnd = window.screenX + event.currentTarget.closest("article")!.getBoundingClientRect().right * zoom;
   const screenEnd = availLeft + availWidth;
   const width = Math.round(Math.min(640, Math.max(420, screenEnd - cardEnd - 8)));
-  // Con nombre, la siguiente propuesta reutiliza la misma ventana.
   const beside = window.open(
     event.currentTarget.href,
-    "patoapp-google-maps",
-    `popup,width=${width},height=${availHeight},left=${screenEnd - width},top=0`,
+    "_blank",
+    `popup,width=${width},height=${availHeight},left=${screenEnd - width},top=${availTop}`,
   );
   if (!beside) return;
+  beside.opener = null;
   event.preventDefault();
-  beside.focus();
 }
 
 /** El mapa se carga al llegar a la tarjeta: OpenStreetMap pide no descargar lo que nadie mira. */
@@ -188,7 +191,7 @@ export function ProposalCard({ proposal, onResolved }: { proposal: Proposal; onR
           </a>
           <p className="text-xs text-stone-500">
             {checked
-              ? "¿El local aparece en el mismo lugar que en este mapa?"
+              ? "¿El local aparece en el mismo lugar que en este mapa? Cierra la ventana de Google antes de seguir."
               : "Ábrelo para comparar. Sólo se guarda tu respuesta, nada de Google."}
           </p>
           <div className="flex flex-wrap items-center gap-2">
