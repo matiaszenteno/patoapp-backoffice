@@ -47,6 +47,8 @@ export type PlanSummary = {
   location_unknown?: number;
   distinct_benefits_selected?: number;
   max_users_same_benefit?: number;
+  /** Límites de su regla que no cumple una vista previa `review_before`. */
+  rule_warnings?: string[];
 };
 
 export type DeliveryResult = {
@@ -70,6 +72,10 @@ export type PlanRequest = {
   error: string | null;
   created_at: string;
   sent_at: string | null;
+  /** `schedule` si la creó una regla programada (decisión 0036). */
+  origin?: "manual" | "schedule";
+  /** Por qué una solicitud programada no salió sola y espera un envío manual. */
+  held_reason?: string | null;
 };
 
 export const MAX_TARGET_USERS = 100;
@@ -80,6 +86,20 @@ const IN_PROGRESS: ReadonlySet<RequestStatus> = new Set(["queued", "planning", "
 
 export function isInProgress(status: RequestStatus): boolean {
   return IN_PROGRESS.has(status);
+}
+
+/** Una vista previa de una regla que se aprobó antes de su hora: la envía el
+ * programador. Una retenida (`held_reason`) sale apenas se aprueba. */
+export function waitsForSchedule(request: Pick<PlanRequest, "status" | "origin" | "held_reason">): boolean {
+  return request.status === "approved" && request.origin === "schedule" && !request.held_reason;
+}
+
+/** Aviso de una vista previa que espera aprobación y no cumple los límites de su
+ * regla. Se puede aprobar igual: quien decide tiene que verlo antes. */
+export function ruleWarning(request: Pick<PlanRequest, "status" | "summary">): string | null {
+  const warnings = request.summary?.rule_warnings ?? [];
+  if (request.status !== "ready" || warnings.length === 0) return null;
+  return `No cumple los límites de su regla: ${warnings.join("; ")}. Revísala bien antes de aprobarla.`;
 }
 
 export function requestStatusLabel(status: RequestStatus): string {

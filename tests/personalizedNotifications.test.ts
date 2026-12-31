@@ -7,8 +7,10 @@ import {
   locationLabel,
   nearbyCount,
   reasonLabel,
+  ruleWarning,
   sendBlocker,
   skippedCount,
+  waitsForSchedule,
 } from "../src/lib/personalizedNotifications.ts";
 
 // 12:00 en Chile del 9 de octubre de 2026.
@@ -57,4 +59,25 @@ test("delivery result reads like a sentence", () => {
     "3 aceptadas por Expo, 1 fallidas, 2 omitidas al enviar, 1 sin confirmar.",
   );
   assert.equal(describeDelivery(null), "Sin resultado de envío.");
+});
+
+test("a rule preview says which limits it breaks while it can still be approved", () => {
+  const summary = { selected: 3, rule_warnings: ["3 destinatarios no alcanzan el mínimo de 5", "no hay señales importadas"] };
+  assert.equal(
+    ruleWarning({ status: "ready", summary }),
+    "No cumple los límites de su regla: 3 destinatarios no alcanzan el mínimo de 5; no hay señales importadas. Revísala bien antes de aprobarla.",
+  );
+  assert.equal(ruleWarning({ status: "sent", summary }), null);
+  assert.equal(ruleWarning({ status: "ready", summary: { selected: 3 } }), null);
+  assert.equal(ruleWarning({ status: "ready", summary: null }), null);
+});
+
+test("only an approved preview of a rule waits for its time", () => {
+  assert.equal(waitsForSchedule({ status: "approved", origin: "schedule", held_reason: null }), true);
+  // Retenida: al aprobarla a mano sale enseguida.
+  assert.equal(waitsForSchedule({ status: "approved", origin: "schedule", held_reason: "límite" }), false);
+  assert.equal(waitsForSchedule({ status: "sending", origin: "schedule" }), false);
+  assert.equal(waitsForSchedule({ status: "approved", origin: "manual" }), false);
+  // Sin las columnas nuevas la fila llega sin origen.
+  assert.equal(waitsForSchedule({ status: "approved" }), false);
 });

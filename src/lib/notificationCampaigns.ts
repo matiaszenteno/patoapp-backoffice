@@ -173,8 +173,9 @@ export function totalFailed(counts: CampaignDeliveryCounts): number {
 
 // ---------- Borrador, prueba y aprobación (decisión 0024 de patoapp) ----------
 
-/** Borrador guardado y la versión que el operador está viendo. */
-export type CampaignDraftRef = { id: string; version: number };
+/** Borrador guardado y la versión que el operador está viendo. `mayHaveTime`: un
+ * intento anterior pudo dejarle una hora programada. */
+export type CampaignDraftRef = { id: string; version: number; mayHaveTime?: boolean };
 
 /** Parámetros de `admin_save_notification_campaign_draft`. Con un borrador previo
  * lo edita, y la RPC rechaza el cambio si otra persona lo modificó entretanto. */
@@ -197,6 +198,44 @@ export function parseDraftRow(data: unknown): CampaignDraftRef | null {
   const { id, version } = row as { id?: unknown; version?: unknown };
   if (typeof id !== "string" || typeof version !== "number") return null;
   return { id, version };
+}
+
+type CampaignRpc = (
+  name: string,
+  params: Record<string, unknown>,
+) => PromiseLike<{ error: { message: string; code?: string } | null }>;
+
+/**
+ * Aprueba un borrador con la hora elegida, o sin hora para enviarlo ya.
+ *
+ * La hora se fija antes de aprobar: una campaña aprobada sin hora la envía cualquier
+ * invocación de send-campaign (decisión 0036). Si un intento anterior dejó una hora
+ * y ahora se envía ya, primero se quita; si no, saldría a esa hora.
+ */
+export async function approveCampaignDraft(
+  rpc: CampaignRpc,
+  draft: CampaignDraftRef,
+  scheduledAt: Date | null,
+): Promise<void> {
+  if (scheduledAt || draft.mayHaveTime) {
+    const hadTime = draft.mayHaveTime;
+    draft.mayHaveTime = true;
+    const { error } = await rpc("admin_schedule_notification_campaign", {
+      campaign_id: draft.id,
+      scheduled_at: scheduledAt?.toISOString() ?? null,
+    });
+    if (error) {
+      // Con código, la base rechazó el cambio; sin código (red), pudo aplicarse.
+      if (error.code) draft.mayHaveTime = hadTime;
+      throw new Error(error.message);
+    }
+    draft.mayHaveTime = scheduledAt !== null;
+  }
+  const { error } = await rpc("admin_approve_notification_campaign", {
+    campaign_id: draft.id,
+    expected_version: draft.version,
+  });
+  if (error) throw new Error(error.message);
 }
 
 /** `admin_create_notification_campaign_test` devuelve el id de la copia a enviar. */
@@ -224,11 +263,12 @@ export function canCancelCampaign(status: string): boolean {
 }
 
 /** Texto de la confirmación previa al envío real: deja explícito a quién llega. */
-export function sendConfirmationMessage(values: CampaignFormValues): string {
+export function sendConfirmationMessage(values: CampaignFormValues, scheduledFor: string | null = null): string {
   const audience = values.audience === "all"
     ? "TODAS las personas con notificaciones activas"
     : `${values.target_user_ids.length} usuario(s) elegido(s)`;
-  return `Vas a aprobar y enviar «${values.title.trim()}» a ${audience}. ¿Continuar?`;
+  const action = scheduledFor ? `aprobar y programar para ${scheduledFor} (hora de Chile)` : "aprobar y enviar";
+  return `Vas a ${action} «${values.title.trim()}» a ${audience}. ¿Continuar?`;
 }
 
 /** Campaña in-app activa que una push puede anunciar (decisión 0022 de patoapp). */

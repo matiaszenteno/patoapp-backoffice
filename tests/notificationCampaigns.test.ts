@@ -4,6 +4,7 @@ import test from "node:test";
 import {
   acceptedByExpo,
   acceptedByProvider,
+  approveCampaignDraft,
   buildCampaignData,
   campaignStatusLabel,
   canCancelCampaign,
@@ -136,6 +137,67 @@ test("the send confirmation names the audience", () => {
     sendConfirmationMessage({ ...defaultCampaignValues, title: "Hola", audience: "users", target_user_ids: ["a", "b"] }),
     /2 usuario\(s\)/,
   );
+});
+
+test("the confirmation of a scheduled campaign names its time", () => {
+  assert.equal(
+    sendConfirmationMessage({ ...defaultCampaignValues, title: "Hola", audience: "all" }, "jue, 5 nov, 19:00"),
+    "Vas a aprobar y programar para jue, 5 nov, 19:00 (hora de Chile) «Hola» a TODAS las personas con notificaciones activas. ¿Continuar?",
+  );
+});
+
+const AT = new Date("2026-11-05T22:00:00Z");
+const APPROVE = ["admin_approve_notification_campaign", { campaign_id: "c-1", expected_version: 3 }];
+const schedule = (scheduled_at: string | null) => [
+  "admin_schedule_notification_campaign",
+  { campaign_id: "c-1", scheduled_at },
+];
+
+function fakeRpc(failures: Record<string, { message: string; code?: string }> = {}) {
+  const calls: unknown[] = [];
+  const rpc = async (name: string, params: Record<string, unknown>) => {
+    calls.push([name, params]);
+    return { error: failures[name] ?? null };
+  };
+  return { calls, rpc };
+}
+
+test("a scheduled campaign gets its time before it is approved", async () => {
+  const { calls, rpc } = fakeRpc();
+  await approveCampaignDraft(rpc, { id: "c-1", version: 3 }, AT);
+  assert.deepEqual(calls, [schedule("2026-11-05T22:00:00.000Z"), APPROVE]);
+});
+
+test("a campaign whose time was not saved is never approved", async () => {
+  const { calls, rpc } = fakeRpc({
+    admin_schedule_notification_campaign: { message: "muy pronto", code: "P0001" },
+  });
+  await assert.rejects(approveCampaignDraft(rpc, { id: "c-1", version: 3 }, AT), /muy pronto/);
+  assert.deepEqual(calls, [schedule("2026-11-05T22:00:00.000Z")]);
+});
+
+test("sending now does not depend on the scheduling backend", async () => {
+  const draft = { id: "c-1", version: 3 };
+  const missing = fakeRpc({
+    admin_schedule_notification_campaign: { message: "no existe la función", code: "PGRST202" },
+  });
+  await assert.rejects(approveCampaignDraft(missing.rpc, draft, AT));
+  await approveCampaignDraft(missing.rpc, draft, null);
+  assert.deepEqual(missing.calls, [schedule("2026-11-05T22:00:00.000Z"), APPROVE]);
+});
+
+test("sending now clears the time an earlier attempt may have left", async () => {
+  const failures: Array<Record<string, { message: string; code?: string }>> = [
+    { admin_approve_notification_campaign: { message: "cambió", code: "P0001" } },
+    { admin_schedule_notification_campaign: { message: "Failed to fetch" } },
+  ];
+  for (const failure of failures) {
+    const draft = { id: "c-1", version: 3 };
+    await assert.rejects(approveCampaignDraft(fakeRpc(failure).rpc, draft, AT));
+    const { calls, rpc } = fakeRpc();
+    await approveCampaignDraft(rpc, draft, null);
+    assert.deepEqual(calls, [schedule(null), APPROVE]);
+  }
 });
 
 const IN_APP_ID = "66666666-7777-8888-9999-000000000000";
