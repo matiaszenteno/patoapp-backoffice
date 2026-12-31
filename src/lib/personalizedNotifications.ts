@@ -70,7 +70,7 @@ export type PlanRequest = {
   error: string | null;
   created_at: string;
   sent_at: string | null;
-  /** `schedule` si la creó una regla programada (decisión 0029). */
+  /** `schedule` si la creó una regla programada (decisión 0036). */
   origin?: "manual" | "schedule";
   /** Por qué una solicitud programada no salió sola y espera un envío manual. */
   held_reason?: string | null;
@@ -84,6 +84,12 @@ const IN_PROGRESS: ReadonlySet<RequestStatus> = new Set(["queued", "planning", "
 
 export function isInProgress(status: RequestStatus): boolean {
   return IN_PROGRESS.has(status);
+}
+
+/** Una vista previa de una regla que se aprobó antes de su hora: la envía el
+ * programador. Una retenida (`held_reason`) sale apenas se aprueba. */
+export function waitsForSchedule(request: Pick<PlanRequest, "status" | "origin" | "held_reason">): boolean {
+  return request.status === "approved" && request.origin === "schedule" && !request.held_reason;
 }
 
 export function requestStatusLabel(status: RequestStatus): string {

@@ -15,6 +15,7 @@ import {
 import {
   acceptedByExpo,
   acceptedByProvider,
+  approveCampaignDraft,
   BODY_MAX,
   type CampaignDeliveryCounts,
   type CampaignDraftRef,
@@ -242,7 +243,7 @@ function CampaignForm({ onCreated }: { onCreated: () => void }) {
   const [inAppCampaignsError, setInAppCampaignsError] = useState<string | null>(null);
 
   const [submitting, setSubmitting] = useState<"test" | "send" | null>(null);
-  // Programar el envío (decisión 0029): fecha y hora de pared en Chile.
+  // Programar el envío (decisión 0036): fecha y hora de pared en Chile.
   const [scheduleOn, setScheduleOn] = useState(false);
   const [scheduleDay, setScheduleDay] = useState("");
   const [scheduleTime, setScheduleTime] = useState("19:00");
@@ -447,6 +448,7 @@ function CampaignForm({ onCreated }: { onCreated: () => void }) {
     if (error || !draft) {
       throw new Error(error?.message ?? "No se pudo guardar el borrador.");
     }
+    draft.mayHaveTime = draftRef.current?.mayHaveTime;
     draftRef.current = draft;
     return draft;
   };
@@ -507,6 +509,13 @@ function CampaignForm({ onCreated }: { onCreated: () => void }) {
         setErrorMsg(`No se programó: ${problem}`);
         return;
       }
+      const inAppProblemThen = scheduledAt && values.dest === "in_app_campaign" && selectedInAppCampaign
+        ? inAppCampaignPushProblem(selectedInAppCampaign, values.audience, values.target_user_ids, scheduledAt)
+        : null;
+      if (inAppProblemThen) {
+        setErrorMsg(`No se programó. A esa hora: ${inAppProblemThen}`);
+        return;
+      }
     }
     if (!window.confirm(sendConfirmationMessage(values, scheduledAt ? formatChile(scheduledAt) : null))) return;
     setSubmitting("send");
@@ -514,20 +523,7 @@ function CampaignForm({ onCreated }: { onCreated: () => void }) {
     let draft: CampaignDraftRef;
     try {
       draft = await saveDraft(values);
-      // La hora se fija en el borrador, antes de aprobar: una campaña aprobada sin
-      // hora la enviaría cualquier invocación de send-campaign.
-      if (scheduledAt) {
-        const { error: scheduleError } = await supabase.rpc("admin_schedule_notification_campaign", {
-          campaign_id: draft.id,
-          scheduled_at: scheduledAt.toISOString(),
-        });
-        if (scheduleError) throw new Error(scheduleError.message);
-      }
-      const { error } = await supabase.rpc("admin_approve_notification_campaign", {
-        campaign_id: draft.id,
-        expected_version: draft.version,
-      });
-      if (error) throw new Error(error.message);
+      await approveCampaignDraft((name, params) => supabase.rpc(name, params), draft, scheduledAt);
     } catch (error) {
       setSubmitting(null);
       setErrorMsg(
@@ -912,7 +908,7 @@ export function Notificaciones() {
     setHistoryError(null);
     const { data, error } = await supabase
       .from("notification_campaigns")
-      .select("id, title, status, sent_count, error_message, created_at, sent_at, test_of_campaign_id, scheduled_at")
+      .select("id, title, status, sent_count, error_message, created_at, sent_at, test_of_campaign_id")
       .order("created_at", { ascending: false })
       .limit(100);
     if (error) {
@@ -927,10 +923,21 @@ export function Notificaciones() {
       return;
     }
 
-    const { data: deliveryCounts } = await supabase.rpc(
-      "admin_notification_campaign_delivery_counts",
-      { campaign_ids: rows.map((campaign) => campaign.id) },
-    );
+    // La hora programada se lee aparte: si falla, el historial se muestra igual.
+    const [{ data: deliveryCounts }, scheduled] = await Promise.all([
+      supabase.rpc("admin_notification_campaign_delivery_counts", {
+        campaign_ids: rows.map((campaign) => campaign.id),
+      }),
+      supabase
+        .from("notification_campaigns")
+        .select("id, scheduled_at")
+        .eq("status", "pending")
+        .not("scheduled_at", "is", null),
+    ]);
+    if (scheduled.error) {
+      setHistoryError(`No se pudieron leer las horas programadas: ${scheduled.error.message}`);
+    }
+    const timesByCampaign = new Map((scheduled.data ?? []).map((row) => [row.id, row.scheduled_at]));
     const countsByCampaign = new Map(
       ((deliveryCounts ?? []) as CampaignDeliveryCounts[]).map((counts) => [
         counts.campaign_id,
@@ -939,6 +946,7 @@ export function Notificaciones() {
     );
     setCampaigns(rows.map((campaign) => ({
       ...campaign,
+      scheduled_at: timesByCampaign.get(campaign.id) ?? null,
       deliveryCounts: countsByCampaign.get(campaign.id),
     })));
     setLoading(false);

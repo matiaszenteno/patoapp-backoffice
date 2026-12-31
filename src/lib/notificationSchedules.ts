@@ -1,4 +1,4 @@
-// Notificaciones programadas (decisión 0029 de patoapp).
+// Notificaciones programadas (decisión 0036 de patoapp).
 //
 // Las reglas viven en `notification_schedules` y cada vez que una debía salir queda en
 // `notification_schedule_occurrences` (patoapp-scrapers). El backoffice las lee por
@@ -73,6 +73,8 @@ export const OCCURRENCE_COLUMNS =
   "id, schedule_id, campaign_id, scheduled_for, mode, status, plan_request_id, reason, result";
 
 export const MAX_TARGET_USERS = 100;
+/** Las señales de uso se guardan 30 días: una regla no puede aceptar más viejas. */
+export const MAX_SIGNAL_AGE_DAYS = 30;
 export const CHILE_TZ = "America/Santiago";
 
 /** ISO: 1 = lunes. */
@@ -150,7 +152,9 @@ export function scheduleFormErrors(form: ScheduleForm): string[] {
     errors.push("El máximo con el mismo beneficio debe estar entre 1% y 100%.");
   }
   const age = integer(form.max_signal_age_days);
-  if (age === null || age < 1 || age > 90) errors.push("La antigüedad de las señales debe estar entre 1 y 90 días.");
+  if (age === null || age < 1 || age > MAX_SIGNAL_AGE_DAYS) {
+    errors.push(`La antigüedad de las señales debe estar entre 1 y ${MAX_SIGNAL_AGE_DAYS} días.`);
+  }
   if (form.review_mode === "review_before") {
     const lead = integer(form.review_lead_minutes);
     if (lead === null || lead < 15 || lead > 120) {
@@ -160,8 +164,13 @@ export function scheduleFormErrors(form: ScheduleForm): string[] {
   return errors;
 }
 
-/** Parámetros de admin_save_notification_schedule. Sólo con un formulario válido. */
-export function scheduleRpcParams(form: ScheduleForm, existing: Pick<Schedule, "id" | "version"> | null) {
+/** Parámetros de admin_save_notification_schedule. Sólo con un formulario válido.
+ * El formulario no edita `starts_on` ni `ends_on`, pero la RPC reemplaza la regla
+ * completa: se reenvían para que editar otra cosa no las borre. */
+export function scheduleRpcParams(
+  form: ScheduleForm,
+  existing: Pick<Schedule, "id" | "version" | "starts_on" | "ends_on"> | null,
+) {
   return {
     name: form.name.trim(),
     weekdays: [...new Set(form.weekdays)].sort((a, b) => a - b),
@@ -174,6 +183,8 @@ export function scheduleRpcParams(form: ScheduleForm, existing: Pick<Schedule, "
     max_signal_age_days: Number(form.max_signal_age_days),
     review_mode: form.review_mode,
     review_lead_minutes: form.review_mode === "review_before" ? Number(form.review_lead_minutes) : 60,
+    starts_on: existing?.starts_on ?? null,
+    ends_on: existing?.ends_on ?? null,
     schedule_id: existing?.id ?? null,
     expected_version: existing?.version ?? null,
   };

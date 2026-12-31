@@ -61,6 +61,8 @@ test("un formulario válido no tiene errores y arma los parámetros de la RPC", 
     max_signal_age_days: 7,
     review_mode: "review_before",
     review_lead_minutes: 60,
+    starts_on: null,
+    ends_on: null,
     schedule_id: null,
     expected_version: null,
   });
@@ -73,6 +75,25 @@ test("editar manda el id y la versión que se revisó", () => {
   assert.equal(params.local_time, "12:30");
   assert.equal(params.max_same_benefit_ratio, 0.5);
   assert.equal(params.review_mode, "auto");
+});
+
+test("editar conserva las fechas de la regla, que el formulario no muestra", () => {
+  const params = scheduleRpcParams(formFromSchedule(SCHEDULE), {
+    ...SCHEDULE,
+    starts_on: "2027-01-04",
+    ends_on: "2027-02-28",
+  });
+  assert.equal(params.starts_on, "2027-01-04");
+  assert.equal(params.ends_on, "2027-02-28");
+});
+
+test("las señales aceptan entre 1 y 30 días, lo que se conservan", () => {
+  for (const days of ["1", "30"]) assert.deepEqual(scheduleFormErrors({ ...VALID, max_signal_age_days: days }), []);
+  for (const days of ["0", "31", "90", ""]) {
+    assert.deepEqual(scheduleFormErrors({ ...VALID, max_signal_age_days: days }), [
+      "La antigüedad de las señales debe estar entre 1 y 30 días.",
+    ]);
+  }
 });
 
 test("el formulario explica cada error en español", () => {
@@ -131,6 +152,30 @@ test("una hora de pared en Chile se convierte con su desfase", () => {
   // Junio: horario de invierno, UTC-4.
   assert.equal(chileWallTimeToDate("2026-06-10", "19:00")?.toISOString(), "2026-06-10T23:00:00.000Z");
   assert.equal(chileWallTimeToDate("2026-13-01", "19:00"), null);
+});
+
+test("la conversión sigue el cambio de horario de Chile de 2027", () => {
+  // Termina el horario de verano: la medianoche del sábado 3 de abril vuelve a las 23:00.
+  assert.equal(chileWallTimeToDate("2027-04-03", "21:00")?.toISOString(), "2027-04-04T00:00:00.000Z");
+  assert.equal(chileWallTimeToDate("2027-04-04", "09:00")?.toISOString(), "2027-04-04T13:00:00.000Z");
+  // Empieza: el domingo 5 de septiembre salta de 00:00 a 01:00.
+  assert.equal(chileWallTimeToDate("2027-09-04", "21:00")?.toISOString(), "2027-09-05T01:00:00.000Z");
+  assert.equal(chileWallTimeToDate("2027-09-05", "00:30"), null);
+  assert.equal(chileWallTimeToDate("2027-09-05", "09:00")?.toISOString(), "2027-09-05T12:00:00.000Z");
+});
+
+test("ninguna hora permitida se salta ni cambia en todo 2027", () => {
+  const shown = new Intl.DateTimeFormat("sv-SE", {
+    timeZone: "America/Santiago", dateStyle: "short", timeStyle: "short",
+  });
+  for (let day = Date.UTC(2027, 0, 1); day < Date.UTC(2028, 0, 1); day += 86_400_000) {
+    const date = new Date(day).toISOString().slice(0, 10);
+    for (const time of ["09:00", "12:35", "21:00"]) {
+      const instant = chileWallTimeToDate(date, time);
+      assert.ok(instant, `${date} ${time}`);
+      assert.equal(shown.format(instant), `${date} ${time}`);
+    }
+  }
 });
 
 test("programar una campaña aplica las mismas reglas que la RPC", () => {

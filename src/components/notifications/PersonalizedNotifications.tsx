@@ -12,6 +12,7 @@ import {
   requestStatusLabel,
   sendBlocker,
   skippedCount,
+  waitsForSchedule,
 } from "../../lib/personalizedNotifications";
 import { formatChile } from "../../lib/notificationSchedules";
 import { inputCls } from "../../lib/styles";
@@ -21,8 +22,7 @@ type ProfileOption = { id: string; label: string };
 
 // El historial no trae `preview`: con "Todos" pesa cerca de 1 MB por solicitud.
 const LIST_COLUMNS =
-  "id, audience, target_user_ids, status, plan_hash, as_of, summary, delivery, error, created_at, sent_at, origin, held_reason";
-const DETAIL_COLUMNS = `${LIST_COLUMNS}, preview`;
+  "id, audience, target_user_ids, status, plan_hash, as_of, summary, delivery, error, created_at, sent_at";
 const PREVIEW_PAGE = 100;
 
 async function invokePersonalized(
@@ -164,22 +164,39 @@ export function PersonalizedNotifications({ initialRequestId = null }: { initial
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const loadRequests = useCallback(async () => {
-    const { data, error } = await supabase
-      .from("notification_plan_requests")
-      .select(LIST_COLUMNS)
-      .order("created_at", { ascending: false })
-      .limit(20);
+    // Cuáles vienen de una regla se lee aparte: si falla, el historial se muestra igual.
+    const [{ data, error }, scheduled] = await Promise.all([
+      supabase
+        .from("notification_plan_requests")
+        .select(LIST_COLUMNS)
+        .order("created_at", { ascending: false })
+        .limit(20),
+      supabase
+        .from("notification_plan_requests")
+        .select("id")
+        .eq("origin", "schedule")
+        .order("created_at", { ascending: false })
+        .limit(20),
+    ]);
     if (error) {
       setErrorMsg(`No se pudo leer el historial: ${error.message}`);
       return;
     }
-    setRequests((data as PlanRequest[] | null) ?? []);
+    if (scheduled.error) {
+      const message = `No se pudo leer qué solicitudes son programadas: ${scheduled.error.message}`;
+      // Sin tapar un error de la acción que se acaba de hacer.
+      setErrorMsg((current) => current ?? message);
+    }
+    const fromSchedule = new Set((scheduled.data ?? []).map((row) => row.id));
+    setRequests(((data as PlanRequest[] | null) ?? []).map((row) =>
+      fromSchedule.has(row.id) ? { ...row, origin: "schedule" } : row,
+    ));
   }, []);
 
   const loadActive = useCallback(async (id: string) => {
     const { data, error } = await supabase
       .from("notification_plan_requests")
-      .select(DETAIL_COLUMNS)
+      .select("*")
       .eq("id", id)
       .maybeSingle();
     if (error) {
@@ -382,7 +399,9 @@ export function PersonalizedNotifications({ initialRequestId = null }: { initial
 
           {isInProgress(active.status) ? (
             <p className="text-sm text-stone-500">
-              {active.status === "sending" || active.status === "approved"
+              {waitsForSchedule(active)
+                ? "Aprobada. Sale a la hora de su regla."
+                : active.status === "sending" || active.status === "approved"
                 ? "Enviando. No cierres el resultado: se actualiza solo."
                 : "Calculando qué recibiría cada persona…"}
             </p>

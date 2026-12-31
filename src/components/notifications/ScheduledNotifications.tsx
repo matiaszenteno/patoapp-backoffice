@@ -5,6 +5,7 @@ import {
   describeSchedule,
   formatChile,
   formFromSchedule,
+  MAX_SIGNAL_AGE_DAYS,
   MAX_TARGET_USERS,
   OCCURRENCE_COLUMNS,
   type Occurrence,
@@ -88,7 +89,8 @@ export function ScheduledNotifications({ onOpenRequest }: { onOpenRequest: (requ
     const next: Record<string, string[]> = {};
     await Promise.all(
       rows.filter((row) => row.status === "active").map(async (row) => {
-        const { data } = await supabase.rpc("admin_upcoming_notification_occurrences", { schedule_id: row.id, max_results: 3 });
+        const { data, error: upcomingError } = await supabase.rpc("admin_upcoming_notification_occurrences", { schedule_id: row.id, max_results: 3 });
+        if (upcomingError) setErrorMsg(`No se pudieron leer las próximas horas de «${row.name}»: ${upcomingError.message}`);
         next[row.id] = ((data ?? []) as Array<{ scheduled_for: string }>).map((item) => item.scheduled_for);
       }),
     );
@@ -195,7 +197,7 @@ export function ScheduledNotifications({ onOpenRequest }: { onOpenRequest: (requ
     const next = !enabled;
     const message = next
       ? "¿Encender las notificaciones programadas? Las reglas activas y las campañas con hora empezarán a salir."
-      : "¿Apagar todas las notificaciones programadas? Nada saldrá hasta encenderlas; lo que caiga mientras tanto quedará como no disparado.";
+      : "¿Apagar todas las notificaciones programadas? Nada saldrá hasta encenderlas; lo que pase su hora mientras tanto no sale después.";
     if (!window.confirm(message)) return;
     void run(async () => {
       const { error } = await supabase.rpc("admin_set_notification_scheduler_enabled", { enabled: next });
@@ -214,7 +216,7 @@ export function ScheduledNotifications({ onOpenRequest }: { onOpenRequest: (requ
       <div className={`flex flex-wrap items-center justify-between gap-3 rounded-lg border p-4 ${enabled ? "border-emerald-200 bg-emerald-50" : "border-amber-200 bg-amber-50"}`}>
         <p className="text-sm text-stone-800">
           {enabled === null
-            ? "Leyendo el estado…"
+            ? errorMsg ? "No se sabe si las programadas están encendidas." : "Leyendo el estado…"
             : enabled
               ? "Programadas encendidas: las reglas activas y las campañas con hora salen solas."
               : "Programadas apagadas: ninguna regla ni campaña con hora sale hasta encenderlas."}
@@ -357,7 +359,7 @@ export function ScheduledNotifications({ onOpenRequest }: { onOpenRequest: (requ
           <Field hint="Desde 20 personas: más con el mismo beneficio es un envío masivo." label="Máx. % mismo beneficio">
             <input className={inputCls} inputMode="numeric" onChange={(e) => setForm({ ...form, max_same_benefit_percent: e.target.value })} value={form.max_same_benefit_percent} />
           </Field>
-          <Field hint="Si son más viejas, se piden de nuevo antes de la hora." label="Señales (días)">
+          <Field hint={`Hasta ${MAX_SIGNAL_AGE_DAYS}. Si son más viejas, se piden de nuevo antes de la hora.`} label="Señales (días)">
             <input className={inputCls} inputMode="numeric" onChange={(e) => setForm({ ...form, max_signal_age_days: e.target.value })} value={form.max_signal_age_days} />
           </Field>
           {form.review_mode === "review_before" ? (
@@ -394,7 +396,7 @@ export function ScheduledNotifications({ onOpenRequest }: { onOpenRequest: (requ
             Dos reglas el mismo día compiten por el límite de una notificación por persona al día: la segunda llegará a pocas personas.
           </p>
         ) : null}
-        {schedules.length === 0 ? <p className="text-sm text-stone-400">Sin reglas todavía.</p> : null}
+        {enabled !== null && schedules.length === 0 ? <p className="text-sm text-stone-400">Sin reglas todavía.</p> : null}
         {schedules.map((schedule) => (
           <div className="flex flex-col gap-2 rounded-lg border border-stone-200 bg-white p-4" key={schedule.id}>
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -460,7 +462,7 @@ export function ScheduledNotifications({ onOpenRequest }: { onOpenRequest: (requ
                   </td>
                 </tr>
               ))}
-              {occurrences.length === 0 && (
+              {enabled !== null && occurrences.length === 0 && (
                 <tr><td className="px-4 py-8 text-center text-stone-400" colSpan={4}>Todavía no hay ocurrencias.</td></tr>
               )}
             </tbody>
